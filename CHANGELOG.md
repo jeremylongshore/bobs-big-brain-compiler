@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+### Changed
+
+- Align the npm development dependency and vendored audit-harness with published
+  2.0.0. Retain the Compiler's policy inventory and thresholds; record the exact
+  upstream payloads in the local source supplement. Currency text and fail-closed
+  scanner behavior follow the bundled migration guide. No live brain deployment
+  or adoption of unpublished harness 3.0.0 is included.
+
 ### Added
 
 - Add sanitized review-phase runtime observations with monotonic elapsed time,

@@ -96,10 +96,12 @@ chmod 700 "$SCRATCH" 2>/dev/null || true   # tighten even if it pre-existed loos
 LOG="$LOG_DIR/run-${TARGET}.log"
 DIGEST="$SCRATCH/digest-${TARGET}.md"
 
-# Liveness markers for automation-liveness-sweep (own EXIT trap — don't use arm_fail_trap).
-_BEATDIR="$HOME/.local/state/notify-lib"
-mkdir -p "$_BEATDIR" 2>/dev/null || true
-: > "$_BEATDIR/teamkb-compile-daily.beat" 2>/dev/null || true
+# Liveness markers are written by the scheduler, not here: cron runs this script under
+# intent-os ops/runtime/with-liveness.sh, which writes .beat every run and .ok on exit 0 into
+# the directory the dev-box liveness sweep reads. The markers this script used to write went to
+# the retired ~/.local/state/notify-lib, so a healthy nightly compile showed as STOPPED
+# (intent-os INC-2026-11-22). Exit codes are the contract: 0 = compiled, verified or a
+# deliberate skip; non-zero = failed.
 
 log() { echo "[$(date -Is)] $*" | tee -a "$LOG"; }
 
@@ -491,6 +493,22 @@ case "$AGENT_NAME" in
 esac
 
 log "Invoking: ${AGENT_NAME} -p /teamkb-compile $TARGET $NEXT --$MODE (timeout ${TIMEOUT_SECS}s, max-turns ${TEAMKB_MAX_TURNS}, pty-wrapped)"
+# Explicit per-attempt context reaches Bash tools independently of PTY stdout.
+# These are progress diagnostics, not proof that any phase succeeded.
+export TEAMKB_PHASE_WRAPPED=1
+export TEAMKB_PHASE_HELPER="$SCRIPT_DIR/runtime-proof.py"
+export TEAMKB_PHASE_DATE="$TARGET" TEAMKB_PHASE_MODE="$MODE"
+TEAMKB_PHASE_LOG="$(realpath -m -- "$LOG")"
+export TEAMKB_PHASE_LOG
+TEAMKB_PHASE_DECISIONS="$(realpath -m -- "$DECISIONS")"
+TEAMKB_PHASE_DIGEST="$(realpath -m -- "$DIGEST")"
+TEAMKB_PHASE_RECEIPTS="$(realpath -m -- "$LOG_DIR/c8-${TARGET}.jsonl")"
+export TEAMKB_PHASE_DECISIONS TEAMKB_PHASE_DIGEST TEAMKB_PHASE_RECEIPTS
+TEAMKB_PHASE_ATTEMPT=$(python3 -c 'import uuid; print(uuid.uuid4().hex)')
+export TEAMKB_PHASE_ATTEMPT
+if ! python3 "$TEAMKB_PHASE_HELPER" phase-start >> "$LOG" 2>&1; then
+  log "FATAL: phase logging unavailable before agent invocation"; exit 2
+fi
 T0=$(date +%s)
 if [ "$AGENT_NAME" = "minimax" ]; then
   # MiniMax env is scoped to this invocation only. x-api-key auth (verified
@@ -523,6 +541,12 @@ else
   if [ "${EXIT:-1}" = "124" ]; then STATUS="FAILED (timeout ${TIMEOUT_SECS}s)"; log "${AGENT_NAME} -p TIMED OUT after ${WALL}s"
   else STATUS="FAILED (exit ${EXIT:-1})"; log "${AGENT_NAME} -p exited non-zero (${EXIT:-1}) after ${WALL}s"; fi
 fi
+
+if ! python3 "$TEAMKB_PHASE_HELPER" phase-end >> "$LOG" 2>&1; then
+  log "WARNING: phase summary unavailable; consult authoritative outcome receipts"
+fi
+unset TEAMKB_PHASE_WRAPPED TEAMKB_PHASE_HELPER TEAMKB_PHASE_LOG TEAMKB_PHASE_DATE TEAMKB_PHASE_MODE
+unset TEAMKB_PHASE_DECISIONS TEAMKB_PHASE_DIGEST TEAMKB_PHASE_RECEIPTS TEAMKB_PHASE_ATTEMPT
 
 # ── Classify result ──────────────────────────────────────────────────────────
 HAS_RECORD=0
@@ -642,10 +666,9 @@ esac
 
 NOTIFIED=1
 log "=== teamkb-compile-daily end (${STATUS}) ==="
-# .ok only on genuine success (rc 0 path). Independent of heartbeat.
+# Exit 0 only on genuine success; the liveness wrapper turns that into .ok.
 case "$STATUS" in
   OK*)
-    : > "$_BEATDIR/teamkb-compile-daily.ok" 2>/dev/null || true
     exit 0
     ;;
   *)

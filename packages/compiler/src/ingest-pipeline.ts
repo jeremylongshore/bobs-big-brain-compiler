@@ -9,18 +9,33 @@
  * Never throws — all failures are returned as `err(Error)`.
  */
 
-import { copyFileSync, existsSync, mkdirSync, realpathSync, renameSync, statSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import {
+  closeSync,
+  existsSync,
+  fchmodSync,
+  fstatSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  realpathSync,
+  renameSync,
+  writeFileSync,
+} from 'node:fs';
 import { basename, dirname, extname, isAbsolute, join, relative, resolve } from 'node:path';
 
 import {
   appendAuditLog,
+  type CaptureEvidence,
+  captureSource,
   closeDatabase,
-  computeFileHash,
   initDatabase,
   isSourceChanged,
   listSources,
   recordProvenance,
   registerSource,
+  scanForDisclosure,
+  validateCaptureEvidence,
   writeTrace,
 } from '@ico/kernel';
 import { err, ok, type Result } from '@ico/types';
@@ -65,6 +80,8 @@ export interface IngestPipelineOptions {
   force?: boolean;
   /** Maximum allowed file size in bytes. Defaults to 50 MiB. */
   maxFileSize?: number;
+  /** Host callers must supply trusted configuration; this API cannot enforce path provenance. */
+  captureCatalogPath?: string;
 }
 
 /** The normalised result returned on a successful pipeline run. */
@@ -96,6 +113,16 @@ export interface IngestPipelineResult {
 // ---------------------------------------------------------------------------
 // Internal helpers
 // ---------------------------------------------------------------------------
+
+/** Scan decoded metadata strings without JSON escaping hiding whitespace. */
+export function hasIngestDisclosure(value: unknown, seen = new Set<object>()): boolean {
+  if (typeof value === 'string') return scanForDisclosure(value) !== null;
+  if (value === null || typeof value !== 'object' || seen.has(value)) return false;
+  seen.add(value);
+  return Object.entries(value).some(
+    ([key, nested]) => scanForDisclosure(key) !== null || hasIngestDisclosure(nested, seen),
+  );
+}
 
 /**
  * Converts an arbitrary filename into a safe slug suitable for the `raw/`
@@ -136,13 +163,13 @@ function slugify(filename: string): string {
  *      parent directory (symlink-escape guard).
  *  3.  Check file size against `maxFileSize` (skipped when `force` is `true`).
  *  4.  Detect the source type (or use `typeOverride`).
- *  5.  Run the appropriate adapter to extract content and metadata.
- *  6.  Compute the SHA-256 hash of the resolved file.
+ *  5.  Screen captured bytes, run the adapter, and screen extracted content and metadata.
+ *  6.  Compute the SHA-256 hash of those same captured bytes.
  *  7.  Open the SQLite database.
  *  8.  Determine the destination relative path: `raw/<subdir>/<slugified-name>`.
  *      If `isSourceChanged` returns `false`, the file is already registered at
  *      that path with the same hash — return early with `alreadyIngested: true`.
- *  9.  Copy the file atomically to the destination (write to a `.tmp` file,
+ *  9.  Write the captured bytes atomically to the destination (write to a `.tmp` file,
  *      then `renameSync` into place).
  * 10.  Register the source in the database.
  * 11.  Record a provenance entry.
@@ -186,8 +213,39 @@ export async function runIngestPipeline(
 
   // 3. Check file size.
   let fileSize: number;
+  let capturedBytes: Buffer;
+  let sourceMode: number;
+  let capture: CaptureEvidence | undefined;
   try {
-    fileSize = statSync(resolvedPath).size;
+    if (options.captureCatalogPath !== undefined) {
+      const result = captureSource(
+        filePath,
+        options.captureCatalogPath,
+        options.force === true ? undefined : maxFileSize,
+      );
+      if (!result.ok) return result;
+      capturedBytes = result.value.bytes;
+      sourceMode = result.value.mode;
+      capture = result.value.evidence;
+      fileSize = capturedBytes.length;
+    } else {
+      const fd = openSync(resolvedPath, 'r');
+      try {
+        const sourceStat = fstatSync(fd);
+        sourceMode = sourceStat.mode & 0o777;
+        if (options.force !== true && sourceStat.size > maxFileSize) {
+          return err(
+            new Error(
+              `File too large: ${sourceStat.size} bytes exceeds limit of ${maxFileSize} bytes. Pass force: true to bypass.`,
+            ),
+          );
+        }
+        capturedBytes = readFileSync(fd);
+        fileSize = capturedBytes.length;
+      } finally {
+        closeSync(fd);
+      }
+    }
   } catch (e) {
     return err(e instanceof Error ? e : new Error(String(e)));
   }
@@ -201,23 +259,49 @@ export async function runIngestPipeline(
     );
   }
 
+  // Refuse known disclosure patterns before parsing or opening persistent state.
+  // The original filename enters audit text; the normalized slug enters paths.
+  // Use a generic error: neither matched text nor source metadata belongs in logs.
+  const sourceName = basename(filePath);
+  const slug = slugify(sourceName);
+  if (
+    scanForDisclosure(sourceName) !== null ||
+    scanForDisclosure(slug) !== null ||
+    scanForDisclosure(capturedBytes.toString('utf8')) !== null
+  ) {
+    return err(new Error('Disclosure check failed: source content is not permitted.'));
+  }
+
   // 4. Detect source type.
   const type: SourceType = options.typeOverride ?? detectSourceType(resolvedPath);
 
   // 5. Run the adapter.
-  const ingestResult = await ingestSource(resolvedPath, type);
+  const ingestResult = await ingestSource(resolvedPath, type, capturedBytes);
   if (!ingestResult.ok) {
     return err(ingestResult.error);
   }
 
-  const { metadata } = ingestResult.value;
+  const { content, metadata } = ingestResult.value;
+
+  // Decoding HTML entities or PDF text can reveal content absent from the raw
+  // UTF-8 representation. Screen both extracted text and all metadata before any
+  // database, raw-file, trace or audit writes. This uses the existing bounded
+  // kernel pattern policy; it is not comprehensive PII detection.
+  try {
+    if (scanForDisclosure(content) !== null || hasIngestDisclosure(metadata)) {
+      return err(new Error('Disclosure check failed: extracted content is not permitted.'));
+    }
+  } catch {
+    return err(new Error('Disclosure check failed: extracted metadata could not be checked.'));
+  }
 
   // 6. Compute file hash.
-  const hashResult = computeFileHash(resolvedPath);
-  if (!hashResult.ok) {
-    return err(hashResult.error);
+  const hash = createHash('sha256').update(capturedBytes).digest('hex');
+
+  if (capture) {
+    const valid = validateCaptureEvidence(capture, hash);
+    if (!valid.ok) return valid;
   }
-  const hash = hashResult.value;
 
   // 7. Open the database.
   const dbResult = initDatabase(options.dbPath);
@@ -229,7 +313,6 @@ export async function runIngestPipeline(
   try {
     // 8. Determine destination relative path and check for duplicate.
     const subdir = TYPE_SUBDIRS[type];
-    const slug = slugify(basename(filePath));
     const relPath = join('raw', subdir, slug);
 
     const changedResult = isSourceChanged(db, relPath, hash);
@@ -244,6 +327,7 @@ export async function runIngestPipeline(
         path: relPath,
         type,
         hash,
+        ...(capture !== undefined && { capture }),
         wordCount: metadata.wordCount,
         ...(metadata.title !== null && { title: metadata.title }),
         ...(metadata.author !== null && { author: metadata.author }),
@@ -285,7 +369,13 @@ export async function runIngestPipeline(
     const tmpPath = `${absoluteDest}.tmp`;
 
     try {
-      copyFileSync(resolvedPath, tmpPath);
+      const fd = openSync(tmpPath, 'w', sourceMode);
+      try {
+        fchmodSync(fd, sourceMode);
+        writeFileSync(fd, capturedBytes);
+      } finally {
+        closeSync(fd);
+      }
       renameSync(tmpPath, absoluteDest);
     } catch (e) {
       return err(e instanceof Error ? e : new Error(String(e)));
@@ -301,6 +391,7 @@ export async function runIngestPipeline(
       path: relPath,
       type,
       hash,
+      ...(capture !== undefined && { capture }),
       wordCount: metadata.wordCount,
       ...(metadata.title !== null && { title: metadata.title }),
       ...(metadata.author !== null && { author: metadata.author }),
@@ -334,8 +425,8 @@ export async function runIngestPipeline(
 
     // 13. Append audit log entry.
     const auditMessage = isReingest
-      ? `Re-ingested ${basename(filePath)} (updated content)`
-      : `Ingested ${basename(filePath)}`;
+      ? `Re-ingested ${sourceName} (updated content)`
+      : `Ingested ${sourceName}`;
     const auditResult = appendAuditLog(options.workspacePath, traceEventType, auditMessage);
     if (!auditResult.ok) {
       return err(auditResult.error);
