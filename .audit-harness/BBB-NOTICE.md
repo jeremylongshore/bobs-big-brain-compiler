@@ -18,7 +18,7 @@ consumer using its owning repository checks and the recorded source inventory.
 
 ## Authority and limits
 
-The stock README, schemas and changelog describe the upstream project. Their
+The stock README, schemas, changelog and `docs/**` describe the upstream project. Their
 policy names, estate directives, partner/sponsorship links, CI gate descriptions
 and historical release claims do not establish Bob’s Brain policy, sponsorship,
 installed CI coverage, production status or adoption of additional contracts.
@@ -46,6 +46,18 @@ Audit-profile gate resolution and a full timestamped profile are different:
 no whole-profile byte determinism is asserted by this consumer. The snapshot’s
 hash in upstream PROVENANCE is distinct from the consumer .harness-hash manifest.
 
+## Reproduction and verification scope
+
+From the consumer repository root, `scripts/audit-harness verify` checks only
+that repository's `.harness-hash` policy entries. It does not check every vendored
+payload or execute upstream `npm test` / `npm run check`.
+
+Run the offline example in `docs/currency/README.md` from `.audit-harness/` so
+its relative script, record and schema paths resolve to this selected subset.
+Upstream development commands needing `ci/` or `tests/` instead require a full
+checkout of `https://github.com/jeremylongshore/intent-audit-harness` at
+`d2e78aa56de06dc837cf134d61f5235b14b4a4fb`, run from that checkout's root.
+
 ## Known upstream qualifications
 
 Upstream release-history and allowed-tools prose contain inconsistencies; this
@@ -55,6 +67,17 @@ The selected installer includes upstream `docs/`, including
 [the 2.0 migration guide](docs/migration-2.0.0.md). Fail-closed scanner failures
 and default currency text changed; callers must preserve failure outcomes and
 use structured output rather than parsing the previous prose.
+
+The upstream credential gate detects configured values of at least eight
+characters and its encoded pattern catalog. PASS means no covered leak was
+detected, not proof that all secrets are absent. Truncated unkeyed fingerprints
+can permit dictionary confirmation for low-entropy values; they are not a
+confidentiality guarantee.
+
+The promotion guide's claim that the classifier reads `tests/TESTING.md` to
+promote gates is not implemented by this selected classifier. Its local overrides
+can force advisory or disabled status; a blocking gate requires an appropriate
+external profile. The guide does not authorize changing consumer acceptance gates.
 
 The selected Node CLI supervises the POSIX process group or Windows process tree
 when configured with a positive timeout. Deliberately detached processes remain
