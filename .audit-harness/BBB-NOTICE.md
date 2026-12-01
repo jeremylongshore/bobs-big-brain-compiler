@@ -11,6 +11,11 @@ co-located records are not an independent witness or a
 signed attestation. A later installer invocation replaces the vendor directory;
 regenerate and review these supplements when updating it.
 
+The installer subset omits upstream `ci/` and `tests/`. Its package manifest
+and upstream documents retain references to those files; running the upstream
+package's full `check` script inside this subset is unsupported. Validate the
+consumer using its owning repository checks and the recorded source inventory.
+
 ## Authority and limits
 
 The stock README, schemas and changelog describe the upstream project. Their
