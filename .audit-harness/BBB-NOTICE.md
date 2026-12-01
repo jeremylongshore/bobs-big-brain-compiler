@@ -3,7 +3,8 @@
 This is a local supplement to the unmodified upstream audit-harness v2.0.0
 payloads. It is not part of that upstream release. `BBB-SOURCE.json` records the
 selected source commit, installer, observed archive digest, all 63 copied payload
-hashes and generated output hashes. The copied payloads were compared against
+hashes and generated output hashes. It separately inventories `SEMVER.md`,
+added from the same pinned commit to resolve migration links omitted by the installer. The copied payloads were compared against
 the pinned Git source; generated outputs came from an isolated installation.
 These are author-recorded comparisons, not independent run attestations. These
 co-located records are not an independent witness or a

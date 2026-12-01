@@ -272,5 +272,12 @@
     ".audit-harness/VERSION": "f236e6393995b5a6d004b455f2aa83b5d903876e07cfabddcf7255671e645974",
     ".audit-harness/PROVENANCE": "b70f0c9f9bf5f2fcead98061935f9a7d020e7a06592c5634fc19ef22078364d0"
   },
-  "verificationScope": "63 copied payloads match pinned upstream Git bytes. VERSION, PROVENANCE and wrapper copied from isolated official v2.0.0 installer execution. BBB supplements excluded. Co-located hashes are not independent rewrite detection."
+  "verificationScope": "63 copied payloads match pinned upstream Git bytes. VERSION, PROVENANCE and wrapper copied from isolated official v2.0.0 installer execution. BBB supplements excluded. Co-located hashes are not independent rewrite detection. Additional SEMVER.md copied directly from the same pinned Git commit; not an installer-generated payload.",
+  "additionalSourcePayloads": {
+    "SEMVER.md": {
+      "upstreamPath": "SEMVER.md",
+      "sha256": "cf169a753c195ca97d87f5840798361689f1b6923a1b854e423e8b9502c8fd63",
+      "reason": "Consumer addition omitted by the official installer; resolves existing migration-document links without modifying copied upstream files."
+    }
+  }
 }
