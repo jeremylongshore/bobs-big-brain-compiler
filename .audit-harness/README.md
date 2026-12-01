@@ -1,5 +1,11 @@
 # @intentsolutions/audit-harness
 
+<!-- intent-select-partner:start -->
+[![Intent Solutions: Claude Partner Network Select Services Partner](https://raw.githubusercontent.com/intent-solutions-io/.github/b82af5d3e7951d85e39ea9e65cc24ee8278722a7/assets/brand/claude-select-partner.svg)](https://intentsolutions.io/)
+
+Intent Solutions is a Claude Partner Network Select Services Partner.
+<!-- intent-select-partner:end -->
+
 [![npm](https://img.shields.io/npm/v/@intentsolutions/audit-harness?color=cb3837&logo=npm)](https://www.npmjs.com/package/@intentsolutions/audit-harness)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 [![Provenance](https://img.shields.io/badge/sigstore-provenance-066da5)](https://www.npmjs.com/package/@intentsolutions/audit-harness)
@@ -29,9 +35,9 @@ A small CLI dispatching deterministic commands (shell + stdlib-Python scripts), 
 | `audit-harness crap` | CRAP (Complexity × Coverage) scorer — Python, Go, JS/TS, Rust |
 | `audit-harness emit-evidence` | Wrap a gate-result JSON envelope in an in-toto Statement v1 (predicate `gate-result/v1`); `--output FILE` writes one row, `--append-to BUNDLE` appends it to the JSON-array bundle `intent-rollout-gate` consumes |
 | `audit-harness classify` | Read-only repo classifier → an `audit-profile/v1` value (never writes) |
-| `audit-harness conform` | Read-only conformance gate-runner → `gate-result/v1` rows against bundled content-addressed schemas; `--tier marketplace` checks SKILL.md against the pinned kernel `authoring/v1` skill-frontmatter contract (default `--tier floor`: name + description) |
+| `audit-harness conform` | Read-only conformance gate-runner → `gate-result/v1` rows against bundled content-addressed schemas; `--tier marketplace` checks SKILL.md against the encoded structural rules of the pinned kernel `authoring/v1` skill-frontmatter contract (default `--tier floor`: name + description) |
 | `audit-harness audit` | Read-only testing-depth gate-runner → coverage presence per pyramid layer + crap-score |
-| `audit-harness scan` | Read-only security/hygiene/skill-quality gate-runner; `--fail-closed` makes applicable OSV measurement release-blocking |
+| `audit-harness scan` | Security/hygiene/skill-quality gates; `--fail-closed` requires OSV and profile-required security scanners; optional SBOM export stays outside the audited repo |
 | `audit-harness fp-rate` | Measure each gate's false-positive / false-negative rate over a labeled corpus |
 | `audit-harness currency` | Advisory poll-freshness report over the per-upstream pin relation |
 | `audit-harness migration-notes` | Generate deterministic adopter-facing migration notes from the changelog and SemVer policy |
@@ -174,7 +180,12 @@ Important for CI scripting:
 | 2 | verify | `HARNESS_TAMPERED` — pinned file changed |
 | 2 | escape-scan | REFUSE — pipeline halted |
 | 3 | verify | No manifest (fresh repo, not an error) |
-| 1 | scan `--fail-closed` | Required dependency measurement failed or policy-blocking OSV findings exist |
+| 1 | scan `--fail-closed` | Required measurement failed or a required security/OSV gate has blocking findings |
+
+See [security scanner contracts](docs/security-scanners.md) for Gitleaks and
+Semgrep exit/report validation, applicability, and Syft evidence export.
+See [CI dependency integrity](docs/ci-supply-chain.md) for action pins, verified
+tool downloads, and the CI-only Python and kernel validator lockfiles.
 
 ## Language support
 
@@ -212,3 +223,11 @@ This is infrastructure code. Changes need to be conservative. Before opening a P
 1. Read `audit-tests/references/philosophy.md` (in the companion skill) to understand the escape-grammar design
 2. Run `bash scripts/escape-scan.sh --staged` on your own diff — yes, the harness tests itself
 3. Add test cases if you're adding a new pattern to escape-scan or a new command to the CLI
+
+### Validation and vendored documentation scope
+
+See [validation scope](docs/validation-scope.md) for timestamp/classifier inputs,
+structural conformance limits and the pinned snapshot’s allowed-tools prose
+discrepancy. The installer copies available `docs/` alongside README so its
+relative documentation links remain usable. Older archives without docs remain
+installable; this does not add files to previously published releases.
