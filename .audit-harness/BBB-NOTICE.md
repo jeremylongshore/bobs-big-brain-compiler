@@ -33,6 +33,8 @@ Historical upstream registry and Rekor wording is not a local Brain guarantee;
 a local submission queue is distinct from a transparency log. Upstream absolute
 registry/history wording is preserved as attributed third-party prose, not adopted
 as a Brain audit claim.
+The upstream CI commit wording refers to GitHub Actions pinned to full commit
+SHAs; those pins provide no storage or audit-history guarantee.
 
 Bundles, profiles and gate rows emitted by this tooling are upstream tool output;
 they are not Brain governance receipts or authority over Brain releases. Output
