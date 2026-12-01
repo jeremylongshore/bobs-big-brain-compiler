@@ -1,22 +1,22 @@
 {
   "purpose": "BBB local source supplement; not upstream payload and not a signed attestation",
-  "release": "v1.5.1",
+  "release": "v2.0.0",
   "sourceRepository": "https://github.com/jeremylongshore/intent-audit-harness",
-  "sourceCommit": "0a6d6e0e76b7f76bcc5bcfd2b7c7cf8ab75e405f",
-  "annotatedTagObject": "e73f019f8207a4ac142978cc84fcc713eb7928ae",
+  "sourceCommit": "d2e78aa56de06dc837cf134d61f5235b14b4a4fb",
+  "annotatedTagObject": "138bbd93441dc6fac36db9c49f85a9c05de76a79",
   "sourceArchive": {
-    "url": "https://codeload.github.com/jeremylongshore/intent-audit-harness/tar.gz/0a6d6e0e76b7f76bcc5bcfd2b7c7cf8ab75e405f",
-    "observedSha256": "531d6f8255ad300b4ca33356cfecf4f165c6213d366fc2d36d9cde50f66d5a33",
-    "scope": "Digest of observed downloaded bytes; generated archive packaging may change independently of the source commit."
+    "url": "https://codeload.github.com/jeremylongshore/intent-audit-harness/tar.gz/d2e78aa56de06dc837cf134d61f5235b14b4a4fb",
+    "observedSha256": "43e69cb1ca06f2bc8c0a8ac3af0d422a963623502a0c273d25d68af9668558e0",
+    "scope": "Separately observed commit archive; packaging digest is not a signature. Copied payloads are independently compared to the pinned Git commit."
   },
   "installer": {
     "upstreamPath": "install.sh",
-    "sha256": "4803e2912bbcfb2ef8f28211ebaab75cd719b8e25ca24c7f52aaa2a5b887a42a"
+    "sha256": "886163013fba267638d2a275abef3234bbfa34636b7594dfe4d53ebfad05f79a"
   },
   "copiedPayloads": {
     "CHANGELOG.md": {
       "upstreamPath": "CHANGELOG.md",
-      "sha256": "22718eeaaaedb65341fcc3edfafe503d7c2e82a9ba1ee026e55741ac0ce669f4"
+      "sha256": "942a7311d15d3d8fbd59c2d9a300a830c4624aa384b33891fefd8762db7363a8"
     },
     "LICENSE": {
       "upstreamPath": "LICENSE",
@@ -28,11 +28,11 @@
     },
     "README.md": {
       "upstreamPath": "README.md",
-      "sha256": "9277fb998b25c001a90daa66315a4e2bed694ee6186681dfbd2984206409f3e8"
+      "sha256": "77e95607bb9d6e29e1a09454a3a0e14d735fcb7c64cb75cb15f10d321e414c9b"
     },
     "bin/audit-harness.js": {
       "upstreamPath": "bin/audit-harness.js",
-      "sha256": "7b28f6f1487b33de07958358c511fba180730fe811fa2ad3db7fc0822bed412c"
+      "sha256": "1b8ef1fa6b8f5465b1a4a32e982501539cfdfb1b33f38c93473a21378a07d938"
     },
     "configs/README.md": {
       "upstreamPath": ".audit-harness-configs/README.md",
@@ -54,21 +54,73 @@
       "upstreamPath": ".audit-harness-configs/yamllint.yaml",
       "sha256": "6c046534bee9af7818678872ac6231d271192c7b941ff7b3f75f9bf660dff98e"
     },
+    "docs/ci-supply-chain.md": {
+      "upstreamPath": "docs/ci-supply-chain.md",
+      "sha256": "f01e3482c574f8e202f961a9e8e5905f5ba5a286f70e39fec009017281620954"
+    },
+    "docs/cred-gate.md": {
+      "upstreamPath": "docs/cred-gate.md",
+      "sha256": "1fcabb7a7e48463b97f014a6df28c4b2c7d9804904b2841322b42f11d759aa82"
+    },
+    "docs/currency/MIGRATION-2.md": {
+      "upstreamPath": "docs/currency/MIGRATION-2.md",
+      "sha256": "001b5ba33d05db73dd88c4d471e829b27e6519ff3c7c7e3505bf86ae58e86da9"
+    },
+    "docs/currency/README.md": {
+      "upstreamPath": "docs/currency/README.md",
+      "sha256": "9015d989157bf550b85d4b9a43f7304eee3ac0462c0e039d67ef8a88f9f56842"
+    },
+    "docs/currency/reverification-2026-10-26.json": {
+      "upstreamPath": "docs/currency/reverification-2026-10-26.json",
+      "sha256": "3c8bbb21991cee8c169240e193a692aeaa7052fdaf6f1ed53f474baf3367e389"
+    },
+    "docs/currency/skill-floor-comparison-2026-10-26.json": {
+      "upstreamPath": "docs/currency/skill-floor-comparison-2026-10-26.json",
+      "sha256": "8ae1e76603a65d661fc5a44e6067b207fb577c1dc01de7efe035d329098035b6"
+    },
+    "docs/dashboard-evidence.md": {
+      "upstreamPath": "docs/dashboard-evidence.md",
+      "sha256": "40bd76c7de526f5da1609fc019c896e804445382798f5eb08652df7bff631e97"
+    },
+    "docs/dependency-scanning.md": {
+      "upstreamPath": "docs/dependency-scanning.md",
+      "sha256": "61d04e95201889f66d8b8ebe26bf3f9f2a3cfd159066faef5a02e6a1f3db15df"
+    },
+    "docs/gate-promotion.md": {
+      "upstreamPath": "docs/gate-promotion.md",
+      "sha256": "eeac68a5a597421ac9d52690a031e07cf110b2782892ff8df9c3186434ab5e84"
+    },
+    "docs/migration-2.0.0.md": {
+      "upstreamPath": "docs/migration-2.0.0.md",
+      "sha256": "433c960a5d28a9898fc3bc084b8f426196f2986bbc434d1e6684cf6a8962a341"
+    },
+    "docs/producer-calibration.md": {
+      "upstreamPath": "docs/producer-calibration.md",
+      "sha256": "bb4877b0854915cdce3667d3f6e916ec43a04be49edf8c9c591b8b9314b6b591"
+    },
+    "docs/security-scanners.md": {
+      "upstreamPath": "docs/security-scanners.md",
+      "sha256": "21062cc78371845838b0d077dc757ca855008755f24309fdfa2bf5a569b816b7"
+    },
+    "docs/validation-scope.md": {
+      "upstreamPath": "docs/validation-scope.md",
+      "sha256": "46de829ad79f9ac6e766a5d7975cd32e711cfbc3f1ea5d267f06fbf1e4648e01"
+    },
     "package.json": {
       "upstreamPath": "package.json",
-      "sha256": "b0d3026fda8a9d67d93ecfbff5c9fd158e764b021606d1a1a24d325d75467da3"
+      "sha256": "57f965f58c997be5e363ebf3e75d4535376f1ba8fb84284431a4e51849943b82"
     },
     "schemas/audit-profile/layer-applicability.md": {
       "upstreamPath": "schemas/audit-profile/layer-applicability.md",
-      "sha256": "a5da1d53a81dd4718ae0293c7bf672613506aa671086111dde60fb0903a685bd"
+      "sha256": "bd92301a93ccd24b093d0472ac50e474b2d116d90ae8e5dbfdba7e1a1c216a1b"
     },
     "schemas/audit-profile/registry.v1.json": {
       "upstreamPath": "schemas/audit-profile/registry.v1.json",
-      "sha256": "ffbc75700fb5eb501cb47f1e4038f47ab95ae1fba534b38095e1fe7820c80ed1"
+      "sha256": "e9e4fbd18fd88bae9bed9a76398497af82369d88f0805bcc2f35435d8f77efc1"
     },
     "schemas/audit-profile/v1.schema.json": {
       "upstreamPath": "schemas/audit-profile/v1.schema.json",
-      "sha256": "465acce129613428d8473b8987a31d36817ef1fa4435b4625b45f54e787babc1"
+      "sha256": "f5081d3a8101fc12c44de48f58ab8a0ed72b961219a28261b81ebd44fcb6d2ae"
     },
     "schemas/conform/kernel/intent-eval-core-0.11.0/LICENSE": {
       "upstreamPath": "schemas/conform/kernel/intent-eval-core-0.11.0/LICENSE",
@@ -112,7 +164,7 @@
     },
     "schemas/currency/pins.v1.json": {
       "upstreamPath": "schemas/currency/pins.v1.json",
-      "sha256": "c9e990b7651a9fd601aa01e1ad4962e02e86133a6e5ff2f138b4ff2163dfdd8e"
+      "sha256": "a0b75f059dc5c16cfb6a88ba276928e642d24e3e3e1fd5527c5784dca7215d4c"
     },
     "schemas/kernel-snapshot/gate-result-v1.schema.json": {
       "upstreamPath": "schemas/kernel-snapshot/gate-result-v1.schema.json",
@@ -120,7 +172,7 @@
     },
     "scripts/arch-check.sh": {
       "upstreamPath": "scripts/arch-check.sh",
-      "sha256": "97206b26fbb9473e062187df01f4f838a7c9a967ac873cb569415f1543b63cfb"
+      "sha256": "a1d820bd0dca2f4ba5765e670848229199435f28a839a0efb21e56f9f571714c"
     },
     "scripts/audit.py": {
       "upstreamPath": "scripts/audit.py",
@@ -160,7 +212,7 @@
     },
     "scripts/currency.py": {
       "upstreamPath": "scripts/currency.py",
-      "sha256": "f73a0246f5ca7c7d09d3ec93ed74842a72cc6d84ab7b74ab1f96721b9bbcbb2e"
+      "sha256": "c8fa4708a8f23e39f1a822d13522995608b8e53b68dfc508c64e1631b27c601c"
     },
     "scripts/dnssec-check.sh": {
       "upstreamPath": "scripts/dnssec-check.sh",
@@ -208,7 +260,7 @@
     },
     "scripts/scan.py": {
       "upstreamPath": "scripts/scan.py",
-      "sha256": "699e85e2b72c75c117fccb684cea3124f74ccfe2b19c3e0fdfeaa747c965b424"
+      "sha256": "922ed94e846040b632d9169e52da4a5881531ad75842a8f97f1558b1fa94bc40"
     },
     "scripts/worktree-run.sh": {
       "upstreamPath": "scripts/worktree-run.sh",
@@ -217,8 +269,8 @@
   },
   "generatedOutputs": {
     "scripts/audit-harness": "43c7fd50c3970870b1556529ad4834ca144b2d0c678e2f04ac4af6c74da40aec",
-    ".audit-harness/VERSION": "c8d27debf356c5ef491bb6f3d8ee52346ccf94177a95866e8b5adf4f196bc0a2",
-    ".audit-harness/PROVENANCE": "5e18e139a231e9e4bd9c498d291447bcdca11f1714c9abfcb4e21d2a3382102c"
+    ".audit-harness/VERSION": "f236e6393995b5a6d004b455f2aa83b5d903876e07cfabddcf7255671e645974",
+    ".audit-harness/PROVENANCE": "b70f0c9f9bf5f2fcead98061935f9a7d020e7a06592c5634fc19ef22078364d0"
   },
-  "verificationScope": "50 copied payloads, VERSION and shell wrapper match a fresh offline installation; generated PROVENANCE matches except its installed-at timestamp. Supplemental BBB files are excluded from the upstream payload inventory. Co-located hashes do not provide independent rewrite detection."
+  "verificationScope": "63 copied payloads match pinned upstream Git bytes. VERSION, PROVENANCE and wrapper copied from isolated official v2.0.0 installer execution. BBB supplements excluded. Co-located hashes are not independent rewrite detection."
 }

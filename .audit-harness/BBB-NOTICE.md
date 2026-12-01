@@ -1,11 +1,11 @@
 # Bob’s Big Brain consumer notice
 
-This is a local supplement to the unmodified upstream audit-harness v1.5.1
+This is a local supplement to the unmodified upstream audit-harness v2.0.0
 payloads. It is not part of that upstream release. `BBB-SOURCE.json` records the
-selected source commit, installer, observed archive digest, all 50 copied payload
-hashes and generated output hashes. The author reports comparing a fresh offline
-installation against these files; only the generated installation timestamp was
-excluded from that comparison. No independent run receipt is attached. These
+selected source commit, installer, observed archive digest, all 63 copied payload
+hashes and generated output hashes. The copied payloads were compared against
+the pinned Git source; generated outputs came from an isolated installation.
+These are author-recorded comparisons, not independent run attestations. These
 co-located records are not an independent witness or a
 signed attestation. A later installer invocation replaces the vendor directory;
 regenerate and review these supplements when updating it.
@@ -45,14 +45,17 @@ hash in upstream PROVENANCE is distinct from the consumer .harness-hash manifest
 Upstream release-history and allowed-tools prose contain inconsistencies; this
 consumer does not choose one conflicting statement as policy. The source commit
 and file hashes identify the selected bytes independently of those descriptions.
-The pinned installer omits upstream `docs/`, so relative documentation links in
-stock installed files can be broken. Consult the
-[pinned upstream documentation](https://github.com/jeremylongshore/intent-audit-harness/tree/0a6d6e0e76b7f76bcc5bcfd2b7c7cf8ab75e405f/docs).
+The selected installer includes upstream `docs/`, including
+[the 2.0 migration guide](docs/migration-2.0.0.md). Fail-closed scanner failures
+and default currency text changed; callers must preserve failure outcomes and
+use structured output rather than parsing the previous prose.
 
-The Node CLI’s configured timeout signals only its immediate child in v1.5.1;
-a descendant can continue after a timeout. Timeout124 is not proof all descendants
-stopped. The owning-source correction and regression tests were merged after
-the selected v1.5.1 source in
-[upstream PR223](https://github.com/jeremylongshore/intent-audit-harness/pull/223).
-It does not change these selected v1.5.1 payloads or establish a published fix.
+The selected Node CLI supervises the POSIX process group or Windows process tree
+when configured with a positive timeout. Deliberately detached processes remain
+outside that guarantee; the migration guide describes cancellation limits.
 No timeout supervision is claimed for the separate generated shell wrapper.
+
+The zero-method CRAP correction prepared upstream for 3.0.0 is not in this
+published 2.0.0 payload. Empty measurement output must not be cited as evidence
+of measured Compiler quality; the Compiler's own coverage and complexity gates
+remain its acceptance controls.

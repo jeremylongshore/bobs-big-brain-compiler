@@ -6,6 +6,88 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-10-27
+
+### Changed
+
+- **Breaking:** release the accumulated security-scanner and wrapper corrections
+  under a major version, as `SEMVER.md` requires for changed existing failure
+  outcomes and text-output contracts. Fail-closed scanner runs now refuse
+  operationally incomplete required measurements; Python module dispatch
+  preserves gate failure exits. See [migration notes](docs/migration-2.0.0.md)
+  before upgrading pinned CI.
+- **Breaking:** currency reports preserve optional per-identity observation and
+  disposition evidence separately from retained references and checked dates. A
+  dated record covers 18 stale upstream identities without updating their dates,
+  baselines or compatibility status. Pending and indeterminate results remain
+  visible. The default text output changes; exact-text consumers must migrate
+  using [`docs/currency/MIGRATION-2.md`](docs/currency/MIGRATION-2.md). Refs
+  `compile-then-govern-8pg` (reverification still in progress).
+
+### Added
+
+- An advisory CI baseline measures canonical Python scripts and Python tests
+  using isolated, hash-locked coverage.py and Radon providers. Reports retain
+  source hashes, command results, line/branch coverage, complexity and a
+  file-coverage CRAP proxy; unavailable and partial measurements are explicit.
+  Other languages, mutation scores and blocking thresholds remain unmeasured
+  or undeclared. The public CLI and its no-provider golden remain unchanged.
+  Contributor commands and measurement limits are documented in
+  `tests/TESTING.md`. Refs bead `bd_000-projects-0wvb` (partial implementation).
+
+### Security
+
+- The private CI signing reconciler resolves Zod 4.6.7, correcting the affected
+  transitive resolution without changing the published zero-runtime-dependency
+  surface or the canonical kernel pin.
+
+- Refresh the development lockfile from `brace-expansion` 5.0.9 to 5.0.12,
+  removing the known brace-parser denial-of-service advisories reached through
+  ESLint and minimatch. Only that locked package changes; direct dependency
+  ranges and the published zero-runtime-dependency surface remain unchanged.
+  Refs bead `bd_000-projects-wcze.8`.
+
+### Fixed
+
+- The installer copies documentation from the selected release archive, keeping
+  README links usable; older archives without docs remain installable. Profile
+  and structural-conformance documentation distinguishes timestamps, classifier
+  versions and omitted semantic checks without changing existing CLI help.
+
+- Node CLI timeouts supervise a POSIX process group through TERM and the
+  subsequent bounded KILL cleanup even when its immediate shell exits first.
+  On Windows, a bounded `taskkill /T /F` request targets the child tree;
+  cleanup failures are reported explicitly. Normal command arguments and exit
+  codes are preserved. This is process supervision, not containment of commands
+  that deliberately detach into another session. Refs `compile-then-govern-c0r`.
+
+- The `iah` dashboard emitter carries kernel-valid in-toto statement arrays and
+  binds their complete canonical bytes, subjects, predicate types and row count
+  in signed metadata. Manifest assembly rejects payload or compatibility-body
+  drift; CI and the release emitter run interoperability and mutation contracts.
+  The private CI kernel stays pinned to 0.10.0 and tag-only publication is
+  unchanged. Refs bead `bd_000-projects-0s2a`.
+- The Python module entry point preserves failed-gate exit codes, and architecture
+  checks emit valid JSON when a failed checker reports no matching violations.
+  Behavioral fixtures now cover all five architecture dispatch routes, clean and
+  seeded bias results, and Python/Rust command/argument/exit passthrough. The tests
+  run in CI and `npm test`. Refs bead `bd_000-projects-wcze.5`.
+- CI actions use immutable commits; Actionlint and ShellCheck downloads are
+  verified before extraction. CI Python tools and kernel validators use payload
+  locks, and schema fixtures are committed rather than fetched from mutable
+  upstream refs. A tested CI policy rejects mutable actions and direct unverified
+  installs. Refs bead `bd_000-projects-wcze.3`.
+- Security scanner adapters distinguish findings from crashes, malformed reports,
+  and incomplete analysis. `scan --fail-closed` requires security gates marked
+  required or blocking in the profile, while default advisory behavior remains.
+  Evidence contains bounded counts and execution metadata instead of raw findings
+  or stderr, which may contain secrets or source snippets.
+- Syft emits validated JSON and an exact-byte digest. `--sbom-output` atomically
+  preserves the artifact outside the audited repository and records its URI;
+  required SBOM gates refuse missing or unwritable outputs. Invalid reports leave
+  existing artifacts untouched. Deterministic scanner contract tests run in the
+  existing scan suite. Refs bead `bd_000-projects-wcze.2`.
+
 ## [1.5.1] - 2026-10-08
 
 Ships the 1.5.0 content to npm and crates.io. The `v1.5.0` tag and GitHub
@@ -586,7 +668,8 @@ Initial release. Extracted from the `audit-tests` Claude Code skill v7.0.0 to en
 - **`audit-harness gherkin-lint`** — advisory Gherkin quality check.
 - **`audit-harness crap`** — CRAP (Complexity × Coverage) scorer for Python, JS/TS, Go, Rust.
 
-[Unreleased]: https://github.com/jeremylongshore/intent-audit-harness/compare/v1.5.1...HEAD
+[Unreleased]: https://github.com/jeremylongshore/intent-audit-harness/compare/v2.0.0...HEAD
+[2.0.0]: https://github.com/jeremylongshore/intent-audit-harness/compare/v1.5.1...v2.0.0
 [1.5.1]: https://github.com/jeremylongshore/intent-audit-harness/compare/v1.5.0...v1.5.1
 [1.5.0]: https://github.com/jeremylongshore/intent-audit-harness/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/jeremylongshore/intent-audit-harness/compare/v1.3.1...v1.4.0

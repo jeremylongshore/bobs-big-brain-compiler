@@ -278,13 +278,20 @@ If a stack trace escapes a known failure mode, the friendly-error boundary needs
 
 This repo participates in the **Intent Solutions Testing SOP** per `~/.claude/CLAUDE.md` § "Intent Solutions Testing SOP" and the VPS-as-the-home program (`OPS-5nm`, Priority 6).
 
-**Installed**: `@intentsolutions/audit-harness v0.1.0` vendored at `.audit-harness/` with wrapper at `scripts/audit-harness`.
+**Historical baseline:** `@intentsolutions/audit-harness v0.1.0` was vendored on 2026-05-01.
+The npm development dependency and `.audit-harness/` now select published 2.0.0;
+the wrapper remains `scripts/audit-harness`. See `.audit-harness/BBB-SOURCE.json`
+for selected payload identity and `.audit-harness/docs/migration-2.0.0.md` for
+changed tool behavior. This is development tooling, not a live Brain release.
 
 **Commands**: `scripts/audit-harness {verify, init, list, escape-scan --staged}`.
 
 **Evidence**: `TEST_AUDIT.md` exists. Re-audit it when its recorded commit or test scope is stale; its presence alone is not current gate evidence. The npm development dependency is separately versioned from the vendored harness. See `000-docs/022-OD-SOPS-audit-harness-baseline-2026-05-01.md`.
 
-**Upgrade**: `AUDIT_HARNESS_VERSION=vX.Y.Z curl -sSL https://raw.githubusercontent.com/jeremylongshore/audit-harness/main/install.sh | bash`. Or run `/sync-testing-harness` from any session.
+**Upgrade:** review the installer from the selected release, run it with
+`--version vX.Y.Z` in an isolated candidate, compare payloads, and regenerate the
+local BBB supplements. Preserve the consumer's protection manifest and run its
+gates before landing. Do not overwrite the vendor tree with an unpinned pipeline.
 
 ## Dog-fooding ICO (`dogfood/` + `plugin/`)
 
