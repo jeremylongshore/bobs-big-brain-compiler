@@ -419,7 +419,10 @@ fi
 
 # C8-live preflight (intent-os ops/disclosure-policy/live — D88 Phase 2)
 # Fail closed if C8 is not enforcing — never open a one-way door without the filter.
-C8_LIVE_PREFLIGHT="${TEAMKB_C8_PREFLIGHT:-$HOME/000-projects/intent-os/ops/disclosure-policy/live/preflight.sh}"
+# The C8 gate runs from a deployed copy of reviewed intent-os main (a detached worktree), never the
+# shared checkout, which follows whatever branch a session has out (intent-os spine-c67.10: the
+# shared checkout once enforced a ruleset without the fine-grained GitHub token rule).
+C8_LIVE_PREFLIGHT="${TEAMKB_C8_PREFLIGHT:-$HOME/.local/lib/intentsolutions/intent-os-main/ops/disclosure-policy/live/preflight.sh}"
 if [ -f "$C8_LIVE_PREFLIGHT" ]; then
   if ! bash "$C8_LIVE_PREFLIGHT" >> "$LOG" 2>&1; then
     log "FATAL: C8-live preflight failed — aborting compile (brain-ingest must not run without C8)"
@@ -437,7 +440,7 @@ if [ ! -f "$MCP_CONFIG" ]; then
 fi
 
 NATIVE_MCP_CONFIG="$MCP_CONFIG"
-C8_GATE="${TEAMKB_C8_GATE:-$HOME/000-projects/intent-os/ops/disclosure-policy/live/brain-ingest-gate.sh}"
+C8_GATE="${TEAMKB_C8_GATE:-$HOME/.local/lib/intentsolutions/intent-os-main/ops/disclosure-policy/live/brain-ingest-gate.sh}"
 MCP_CONFIG="$LOG_DIR/c8-mcp-${TARGET}.json"
 if ! python3 - "$MCP_CONFIG" "$SCRIPT_DIR/c8-mcp.py" "$NATIVE_MCP_CONFIG" "$C8_GATE" "$LOG_DIR/c8-${TARGET}.jsonl" <<'PY_C8'
 import json

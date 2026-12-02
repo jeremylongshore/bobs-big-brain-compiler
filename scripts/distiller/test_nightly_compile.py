@@ -225,6 +225,20 @@ if os.environ.get("FIXTURE_OUTCOME")=="success":
         return {"date": date, "window": {"start": date, "end": end},
                 "mode": "digest", "govern": None, "candidates": []}
 
+    def test_run_deadline_outlasts_the_agent_run(self):
+        self.assertEqual(entry.resolve_run_timeout({}), 3600)  # 1800 + 900 + 900
+        self.assertEqual(entry.resolve_run_timeout({"TEAMKB_COMPILE_TIMEOUT": "4500"}), 6300)
+        self.assertEqual(entry.resolve_run_timeout({"TEAMKB_COMPILE_TIMEOUT": "600", "TEAMKB_REVIEW_TIMEOUT": "60"}), 3000)
+        self.assertEqual(entry.resolve_run_timeout({"TEAMKB_COMPILE_TIMEOUT": "4500", "TEAMKB_COMPILE_RUN_TIMEOUT": "6300"}), 6300)
+        with self.assertRaises(ValueError):  # exactly agent + review leaves no margin for the gate
+            entry.resolve_run_timeout({"TEAMKB_COMPILE_TIMEOUT": "4500", "TEAMKB_COMPILE_RUN_TIMEOUT": "5400"})
+        with self.assertRaises(ValueError):  # the 2026-12-02 shape: outer 3000 below agent 4500
+            entry.resolve_run_timeout({"TEAMKB_COMPILE_TIMEOUT": "4500", "TEAMKB_COMPILE_RUN_TIMEOUT": "3000"})
+        with self.assertRaises(ValueError):
+            entry.resolve_run_timeout({"TEAMKB_COMPILE_RUN_TIMEOUT": "0"})
+        self.assertEqual(entry.resolve_run_timeout({"TEAMKB_COMPILE_TIMEOUT": "60", "TEAMKB_COMPILE_RUN_TIMEOUT": "1",
+                                                    "TEAMKB_COMPILE_RUN_TIMEOUT_UNSAFE": "1"}), 1)
+
     def test_mode_resolution_default_state_and_override(self):
         for state, override, expected, source in (
                 (None, None, "digest", "default(seeded)"),
@@ -578,7 +592,9 @@ while not pathlib.Path(sys.argv[-1]).exists():time.sleep(.01)
         self.agent.write_text("#!/usr/bin/env python3\nimport time\ntime.sleep(60)\n")
         env = self.env.copy()
         env.pop("TEAMKB_COMPILE_DATE")
-        env.update(TEAMKB_COMPILE_RUN_TIMEOUT="1", TEAMKB_COMPILE_TIMEOUT="60")
+        # The outer deadline must fire first; a 1-second deadline is below the floor, so this test uses
+        # the explicit test-only override.
+        env.update(TEAMKB_COMPILE_RUN_TIMEOUT="1", TEAMKB_COMPILE_TIMEOUT="60", TEAMKB_COMPILE_RUN_TIMEOUT_UNSAFE="1")
         result = subprocess.run(["python3", str(HERE / "nightly-entry.py")], env=env,
                                 capture_output=True, text=True, timeout=15)
         self.assertNotEqual(result.returncode, 0)

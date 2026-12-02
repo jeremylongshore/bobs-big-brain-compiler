@@ -53,6 +53,7 @@
     ],
     "overrides": {
       "brace-expansion": "^5.0.12",
+      "cross-spawn@7": "^7.1.2",
       "browserslist": "^4.28.7",
       "fast-uri": "^3.1.9",
       "js-yaml@<4": "^3.15.2",

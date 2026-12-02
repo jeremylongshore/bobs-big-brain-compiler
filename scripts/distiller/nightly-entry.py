@@ -131,6 +131,30 @@ def run_bounded(command, env, seconds, kill_grace=10):
         subreaper(previous)
 
 
+def resolve_run_timeout(env):
+    """Outer deadline for the whole wrapper, which must outlast the agent run inside it.
+
+    On 2026-12-02 the crontab raised the agent timeout (TEAMKB_COMPILE_TIMEOUT) to 4500 s while this
+    deadline stayed at 3000 s, so the wrapper was killed at 50 minutes, after a successful compile but
+    before its post-compile reindex gate. The default now covers the agent and review passes plus a
+    15-minute margin, and an explicit deadline below that same floor is refused.
+    """
+    agent = int(env.get("TEAMKB_COMPILE_TIMEOUT", "1800"))
+    review = int(env.get("TEAMKB_REVIEW_TIMEOUT", "900"))
+    floor = agent + review + 900
+    raw = env.get("TEAMKB_COMPILE_RUN_TIMEOUT")
+    run_timeout = int(raw) if raw else max(3000, floor)
+    if not 1 <= run_timeout <= 86400:
+        raise ValueError("run deadline must be between one and 86400 seconds")
+    # TEAMKB_COMPILE_RUN_TIMEOUT_UNSAFE=1 is for deadline-kill tests only: it permits a deadline below
+    # the floor so a test can prove the kill path without waiting out a real agent run.
+    if run_timeout < floor and env.get("TEAMKB_COMPILE_RUN_TIMEOUT_UNSAFE") != "1":
+        raise ValueError(f"TEAMKB_COMPILE_RUN_TIMEOUT={run_timeout} must be at least {floor} "
+                         f"(TEAMKB_COMPILE_TIMEOUT={agent} + TEAMKB_REVIEW_TIMEOUT={review} + 900 s for the "
+                         "post-compile gate); a shorter deadline can kill the wrapper before that gate")
+    return run_timeout
+
+
 def main():
     os.umask(0o077)
     root = Path(os.environ.get("TEAMKB_COMPILE_LOG_DIR", str(Path.home() / ".local/state/teamkb-compile-daily")))
@@ -140,9 +164,7 @@ def main():
     date = dt.date.fromisoformat(target)
     if target != date.isoformat() or date >= dt.date.today():
         raise ValueError("target must be a completed calendar day")
-    run_timeout = int(os.environ.get("TEAMKB_COMPILE_RUN_TIMEOUT", "3000"))
-    if not 1 <= run_timeout <= 86400:
-        raise ValueError("run deadline must be between one and 86400 seconds")
+    run_timeout = resolve_run_timeout(os.environ)
     if explicit or os.environ.get("TEAMKB_COMPILE_DRYRUN"):
         return run_bounded(["bash", str(HERE / "teamkb-compile-daily.sh")], os.environ.copy(), run_timeout)
     mode_file = root / "mode"
