@@ -131,6 +131,27 @@ def run_bounded(command, env, seconds, kill_grace=10):
         subreaper(previous)
 
 
+def resolve_run_timeout(env):
+    """Outer deadline for the whole wrapper, which must outlast the agent run inside it.
+
+    On 2026-12-02 the crontab raised the agent timeout (TEAMKB_COMPILE_TIMEOUT) to 4500 s while this
+    deadline stayed at 3000 s, so the wrapper was killed at 50 minutes, after a successful compile but
+    before its post-compile reindex gate. The default now covers the agent and review passes plus a
+    15-minute margin, and an explicit deadline that cannot outlast the agent run is refused.
+    """
+    agent = int(env.get("TEAMKB_COMPILE_TIMEOUT", "1800"))
+    review = int(env.get("TEAMKB_REVIEW_TIMEOUT", "900"))
+    floor = agent + review + 900
+    raw = env.get("TEAMKB_COMPILE_RUN_TIMEOUT")
+    run_timeout = int(raw) if raw else max(3000, floor)
+    if not 1 <= run_timeout <= 86400:
+        raise ValueError("run deadline must be between one and 86400 seconds")
+    if run_timeout <= agent:
+        raise ValueError(f"TEAMKB_COMPILE_RUN_TIMEOUT={run_timeout} must exceed TEAMKB_COMPILE_TIMEOUT={agent}; "
+                         "the wrapper would be killed before its post-compile gate")
+    return run_timeout
+
+
 def main():
     os.umask(0o077)
     root = Path(os.environ.get("TEAMKB_COMPILE_LOG_DIR", str(Path.home() / ".local/state/teamkb-compile-daily")))
@@ -140,9 +161,7 @@ def main():
     date = dt.date.fromisoformat(target)
     if target != date.isoformat() or date >= dt.date.today():
         raise ValueError("target must be a completed calendar day")
-    run_timeout = int(os.environ.get("TEAMKB_COMPILE_RUN_TIMEOUT", "3000"))
-    if not 1 <= run_timeout <= 86400:
-        raise ValueError("run deadline must be between one and 86400 seconds")
+    run_timeout = resolve_run_timeout(os.environ)
     if explicit or os.environ.get("TEAMKB_COMPILE_DRYRUN"):
         return run_bounded(["bash", str(HERE / "teamkb-compile-daily.sh")], os.environ.copy(), run_timeout)
     mode_file = root / "mode"
