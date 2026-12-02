@@ -137,7 +137,7 @@ def resolve_run_timeout(env):
     On 2026-12-02 the crontab raised the agent timeout (TEAMKB_COMPILE_TIMEOUT) to 4500 s while this
     deadline stayed at 3000 s, so the wrapper was killed at 50 minutes, after a successful compile but
     before its post-compile reindex gate. The default now covers the agent and review passes plus a
-    15-minute margin, and an explicit deadline that cannot outlast the agent run is refused.
+    15-minute margin, and an explicit deadline below that same floor is refused.
     """
     agent = int(env.get("TEAMKB_COMPILE_TIMEOUT", "1800"))
     review = int(env.get("TEAMKB_REVIEW_TIMEOUT", "900"))
@@ -146,9 +146,12 @@ def resolve_run_timeout(env):
     run_timeout = int(raw) if raw else max(3000, floor)
     if not 1 <= run_timeout <= 86400:
         raise ValueError("run deadline must be between one and 86400 seconds")
-    if run_timeout <= agent:
-        raise ValueError(f"TEAMKB_COMPILE_RUN_TIMEOUT={run_timeout} must exceed TEAMKB_COMPILE_TIMEOUT={agent}; "
-                         "the wrapper would be killed before its post-compile gate")
+    # TEAMKB_COMPILE_RUN_TIMEOUT_UNSAFE=1 is for deadline-kill tests only: it permits a deadline below
+    # the floor so a test can prove the kill path without waiting out a real agent run.
+    if run_timeout < floor and env.get("TEAMKB_COMPILE_RUN_TIMEOUT_UNSAFE") != "1":
+        raise ValueError(f"TEAMKB_COMPILE_RUN_TIMEOUT={run_timeout} must be at least {floor} "
+                         f"(TEAMKB_COMPILE_TIMEOUT={agent} + TEAMKB_REVIEW_TIMEOUT={review} + 900 s for the "
+                         "post-compile gate); a shorter deadline can kill the wrapper before that gate")
     return run_timeout
 
 
