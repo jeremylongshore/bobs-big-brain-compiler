@@ -57,8 +57,8 @@ export function stampPassProvenance(
 }
 
 /**
- * Rewrite YAML-quoted frontmatter scalars in a model-emitted page to the plain
- * form every reader in this pipeline expects.
+ * Rewrite simple quoted frontmatter values in a model-emitted page to the plain
+ * spelling this pipeline's readers expect.
  *
  * The compiler's frontmatter readers (validation.ts, ask/verify.ts, the title
  * merge in batch-helper.ts) are line scanners, not YAML parsers: they keep the
@@ -70,10 +70,13 @@ export function stampPassProvenance(
  * runs, hand edits) are not rewritten, and the scanners themselves still do not
  * understand YAML quoting.
  *
- * Only unambiguous values are unquoted: single-line, no escapes or embedded
- * quote of the same kind, and nothing a plain YAML scalar would read
- * differently (`: `, ` #`, a leading indicator character, or a value that would
- * turn into a boolean/number/null). Anything else is left exactly as emitted.
+ * Values are unquoted only when they pass conservative checks aimed at these
+ * line scanners: single-line, no escapes or embedded quote of the same kind, no
+ * `: ` or ` #`, no leading YAML indicator, and not a common boolean/null/number
+ * spelling. This is not a YAML type-equivalence guarantee: a general YAML 1.1
+ * resolver may type some plain values differently (a quoted timestamp becomes the
+ * plain spelling the compiler itself writes). Anything that fails the checks is
+ * left exactly as emitted.
  * Only the leading frontmatter block is touched; the body is never changed.
  */
 export function normalizeFrontmatterQuotes(content: string): string {
