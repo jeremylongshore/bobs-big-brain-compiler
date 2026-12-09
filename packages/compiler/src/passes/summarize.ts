@@ -29,6 +29,7 @@ import {
   checkModelOutput,
   CompileSkipError,
   isRetryableRejection,
+  normalizeFrontmatterQuotes,
   type OutputRejectCode,
   stampPassProvenance,
 } from './output-filter.js';
@@ -257,7 +258,7 @@ export async function summarizeSource(
     if (!completionResult.ok) {
       return err(completionResult.error);
     }
-    content = completionResult.value.content;
+    content = normalizeFrontmatterQuotes(completionResult.value.content);
     inputTokens += completionResult.value.inputTokens;
     outputTokens += completionResult.value.outputTokens;
     responseModel = completionResult.value.model;

@@ -64,7 +64,12 @@ import {
   unionInputs,
 } from './input-custody.js';
 import { wikiOutputFilename } from './output-filename.js';
-import { checkModelOutput, type PassOutcome, stampPassProvenance } from './output-filter.js';
+import {
+  checkModelOutput,
+  normalizeFrontmatterQuotes,
+  type PassOutcome,
+  stampPassProvenance,
+} from './output-filter.js';
 import { assertWikiOutputOwnership } from './output-ownership.js';
 import {
   attributeSources,
@@ -348,7 +353,7 @@ export async function detectContradictions(
     for (const page of content.split(PAGE_BREAK)) {
       const trimmed = page.trim();
       if (trimmed.length > 0) {
-        rawPages.push(trimmed);
+        rawPages.push(normalizeFrontmatterQuotes(trimmed));
         rawPageCalls.push(callProvenance);
         rawPageInputs.push(batchInputs[batchIndex] ?? null);
       }
@@ -411,7 +416,9 @@ export async function detectContradictions(
         !reduceContent.includes('NO_CONTRADICTIONS_FOUND')
       ) {
         for (const page of reduceContent.split(PAGE_BREAK)) {
-          const trimmed = page.trim();
+          // Normalise before the type gate: a quoted `type: "contradiction"` would
+          // otherwise fail the comparison below and be dropped (review S1, PR #279).
+          const trimmed = normalizeFrontmatterQuotes(page.trim());
           // Only accept pages that are actually contradiction frontmatter —
           // conversational filler the model may emit instead of a clean page
           // would otherwise become a broken 'untitled' page at merge/write

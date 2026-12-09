@@ -604,6 +604,23 @@ A secondary contradiction about evidence standards.
     expect(written).toContain('xb-3');
   });
 
+  it('keeps a reduce-step page whose frontmatter values are YAML-quoted', async () => {
+    writeSummaries(4);
+    const quoted = contradictionPage('Quoted cross-batch conflict', ['xb-0', 'xb-3']).replace(
+      /^(type|title|severity|compiled_at|model): (.+)$/gm,
+      '$1: "$2"',
+    );
+    expect(quoted).toContain('type: "contradiction"');
+    const result = await detectContradictions(mockClientWithReduce(quoted), env.db, env.wsRoot, {
+      batchSize: 2,
+    });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.pages).toHaveLength(1);
+    const written = readFileSync(join(env.wsRoot, result.value.pages[0]!.outputPath), 'utf-8');
+    expect(written).toContain('type: contradiction');
+  });
+
   it('passes the cross-batch digest (ids grouped by batch) to the reduce call', async () => {
     writeSummaries(2); // 2 + 2 from beforeEach = 4 summaries; batchSize 2 → 2 batches.
     const client = mockClientWithReduce('NO_CONTRADICTIONS_FOUND');
