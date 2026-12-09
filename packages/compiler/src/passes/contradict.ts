@@ -416,14 +416,16 @@ export async function detectContradictions(
         !reduceContent.includes('NO_CONTRADICTIONS_FOUND')
       ) {
         for (const page of reduceContent.split(PAGE_BREAK)) {
-          const trimmed = page.trim();
+          // Normalise before the type gate: a quoted `type: "contradiction"` would
+          // otherwise fail the comparison below and be dropped (review S1, PR #279).
+          const trimmed = normalizeFrontmatterQuotes(page.trim());
           // Only accept pages that are actually contradiction frontmatter —
           // conversational filler the model may emit instead of a clean page
           // would otherwise become a broken 'untitled' page at merge/write
           // (flagged in review). The per-batch path is shielded by its richer
           // prompt; the reduce path validates explicitly.
           if (trimmed.length > 0 && extractFrontmatterField(trimmed, 'type') === 'contradiction') {
-            rawPages.push(normalizeFrontmatterQuotes(trimmed));
+            rawPages.push(trimmed);
             rawPageCalls.push(reduceProvenance);
             rawPageInputs.push(
               unionInputs(

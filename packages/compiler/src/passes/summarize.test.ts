@@ -340,8 +340,9 @@ describe('summarizeSource', () => {
   // -------------------------------------------------------------------------
 
   it('accepts a page whose frontmatter values are YAML-quoted (MiniMax-M3 shape)', async () => {
-    // Regression for the 2026-12-09 maintenance run: 16 of 50 sources were skipped as
-    // SCHEMA_INVALID because the line-scanning parser kept the quote characters.
+    // Regression for quoted model frontmatter (MiniMax-M3 shape): the line-scanning
+    // parser kept the quote characters and rejected the page as SCHEMA_INVALID. Run
+    // evidence is cited in PR #279.
     const quoted = MOCK_FRONTMATTER.split('\n')
       .map((line) => line.replace(/^(\w+): (.+)$/, '$1: "$2"'))
       .join('\n');

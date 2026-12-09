@@ -65,8 +65,10 @@ export function stampPassProvenance(
  * quote characters, so `type: "source-summary"` reads as the six-character-longer
  * string `"source-summary"` and `compiled_at: "2026-..."` fails the datetime
  * check. Both forms are valid YAML; models differ in which they emit (MiniMax-M3
- * quotes every value). Normalising at intake keeps one canonical form for every
- * downstream reader instead of teaching each scanner YAML.
+ * quotes every value). Normalising model output at the intake points the passes
+ * control gives readers the plain form they expect; pages produced elsewhere (older
+ * runs, hand edits) are not rewritten, and the scanners themselves still do not
+ * understand YAML quoting.
  *
  * Only unambiguous values are unquoted: single-line, no escapes or embedded
  * quote of the same kind, and nothing a plain YAML scalar would read
