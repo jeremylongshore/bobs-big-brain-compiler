@@ -56,6 +56,57 @@ export function stampPassProvenance(
   return out;
 }
 
+/**
+ * Rewrite YAML-quoted frontmatter scalars in a model-emitted page to the plain
+ * form every reader in this pipeline expects.
+ *
+ * The compiler's frontmatter readers (validation.ts, ask/verify.ts, the title
+ * merge in batch-helper.ts) are line scanners, not YAML parsers: they keep the
+ * quote characters, so `type: "source-summary"` reads as the six-character-longer
+ * string `"source-summary"` and `compiled_at: "2026-..."` fails the datetime
+ * check. Both forms are valid YAML; models differ in which they emit (MiniMax-M3
+ * quotes every value). Normalising at intake keeps one canonical form for every
+ * downstream reader instead of teaching each scanner YAML.
+ *
+ * Only unambiguous values are unquoted: single-line, no escapes or embedded
+ * quote of the same kind, and nothing a plain YAML scalar would read
+ * differently (`: `, ` #`, a leading indicator character, or a value that would
+ * turn into a boolean/number/null). Anything else is left exactly as emitted.
+ * Only the leading frontmatter block is touched; the body is never changed.
+ */
+export function normalizeFrontmatterQuotes(content: string): string {
+  const lead = content.length - content.trimStart().length;
+  const text = content.slice(lead);
+  const open = /^---[ \t]*\r?\n/.exec(text);
+  if (open === null) return content;
+  const rest = text.slice(open[0].length);
+  const close = /^---[ \t]*$/m.exec(rest);
+  if (close === null) return content;
+  const block = rest.slice(0, close.index);
+  const normalised = block
+    .split('\n')
+    .map((line) => {
+      const m = /^(\s*(?:-\s+|[A-Za-z_][A-Za-z0-9_-]*:\s+))(["'])(.*)\2(\s*)$/.exec(line);
+      if (m === null) return line;
+      const [, prefix, quote, inner, trailing] = m;
+      if (!isPlainSafe(inner!, quote!)) return line;
+      return `${prefix}${inner}${trailing}`;
+    })
+    .join('\n');
+  return content.slice(0, lead) + open[0] + normalised + rest.slice(close.index);
+}
+
+function isPlainSafe(inner: string, quote: string): boolean {
+  if (inner.length === 0 || inner !== inner.trim()) return false;
+  if (inner.includes(quote) || inner.includes('\\')) return false;
+  if (/[\r\n\t]/.test(inner) || inner.includes(': ') || inner.includes(' #') || inner.endsWith(':'))
+    return false;
+  if (/^[-?:,[\]{}#&*!|>'"%@`]/.test(inner)) return false;
+  if (/^(true|false|yes|no|on|off|null|~)$/i.test(inner)) return false;
+  if (!Number.isNaN(Number(inner))) return false;
+  return true;
+}
+
 // ---------------------------------------------------------------------------
 // Deterministic output checks (l13.1)
 // ---------------------------------------------------------------------------

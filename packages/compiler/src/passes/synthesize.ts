@@ -59,7 +59,12 @@ import {
   unionInputs,
 } from './input-custody.js';
 import { wikiOutputFilename } from './output-filename.js';
-import { checkModelOutput, type PassOutcome, stampPassProvenance } from './output-filter.js';
+import {
+  checkModelOutput,
+  normalizeFrontmatterQuotes,
+  type PassOutcome,
+  stampPassProvenance,
+} from './output-filter.js';
 import { assertWikiOutputOwnership } from './output-ownership.js';
 import {
   attributeSources,
@@ -293,7 +298,7 @@ export async function synthesizeTopics(
     for (const page of content.split(PAGE_BREAK)) {
       const trimmed = page.trim();
       if (trimmed.length > 0) {
-        rawPages.push(trimmed);
+        rawPages.push(normalizeFrontmatterQuotes(trimmed));
         rawPageCalls.push(callProvenance);
         rawPageInputs.push(batchInputs[batchIndex] ?? null);
       }

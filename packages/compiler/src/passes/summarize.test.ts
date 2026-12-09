@@ -339,6 +339,41 @@ describe('summarizeSource', () => {
   // 1. File is created in wiki/sources/
   // -------------------------------------------------------------------------
 
+  it('accepts a page whose frontmatter values are YAML-quoted (MiniMax-M3 shape)', async () => {
+    // Regression for the 2026-12-09 maintenance run: 16 of 50 sources were skipped as
+    // SCHEMA_INVALID because the line-scanning parser kept the quote characters.
+    const quoted = MOCK_FRONTMATTER.split('\n')
+      .map((line) => line.replace(/^(\w+): (.+)$/, '$1: "$2"'))
+      .join('\n');
+    expect(quoted).toContain('type: "source-summary"');
+    const complete = vi.fn<ClaudeClient['createCompletion']>().mockResolvedValue({
+      ok: true,
+      value: {
+        content: `${quoted}${MOCK_BODY}`,
+        inputTokens: 10,
+        outputTokens: 20,
+        model: 'MiniMax-M3',
+        stopReason: 'end_turn',
+      },
+    } as Awaited<ReturnType<ClaudeClient['createCompletion']>>);
+    const result = await summarizeSource(
+      { createCompletion: complete } as unknown as ClaudeClient,
+      env.db,
+      env.wsRoot,
+      SOURCE_ID,
+      'Source body text.',
+      SOURCE_PATH,
+      CONTENT_HASH,
+    );
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(complete).toHaveBeenCalledTimes(1);
+    const written = readFileSync(join(env.wsRoot, result.value.outputPath), 'utf8');
+    expect(written).toContain('type: source-summary');
+    expect(written).toContain('compiled_at: 2026-04-06T00:00:00.000Z');
+    expect(written).toContain('title: My Research Paper');
+  });
+
   it('writes the API response to wiki/sources/<slug>.md', async () => {
     const client = mockClient(MOCK_API_RESPONSE);
     const result = await summarizeSource(
