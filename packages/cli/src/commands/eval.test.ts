@@ -232,3 +232,61 @@ describe('runEvalCommand — failure + evidence bundle', () => {
     outSpy.mockRestore();
   });
 });
+
+describe('withPageScores (gy905.16)', () => {
+  it('attaches every sampled page, including unscored ones, in sample order', async () => {
+    const { withPageScores } = await import('./eval.js');
+    const base = {
+      spec: { id: 'f', name: 'f', type: 'faithfulness' } as never,
+      passed: false,
+      score: 0.9,
+      threshold: 0.8,
+      details: 'grounded=90%',
+      durationMs: 1,
+    };
+    const out = withPageScores(base, {
+      pages: [
+        {
+          compilationId: 'a',
+          outputPath: 'wiki/sources/a.md',
+          score: 1,
+          supported: 4,
+          total: 4,
+          judgeTokens: 9,
+          note: 'all supported',
+          scored: true,
+        },
+        {
+          compilationId: 'b',
+          outputPath: 'wiki/sources/b.md',
+          score: 0,
+          supported: 0,
+          total: 0,
+          judgeTokens: 0,
+          note: 'judge error: timed out',
+          scored: false,
+        },
+      ],
+    });
+    expect(out.score).toBe(0.9);
+    expect(out.details).toBe('grounded=90%');
+    expect(out.pages).toEqual([
+      {
+        path: 'wiki/sources/a.md',
+        score: 1,
+        supported: 4,
+        total: 4,
+        scored: true,
+        note: 'all supported',
+      },
+      {
+        path: 'wiki/sources/b.md',
+        score: 0,
+        supported: 0,
+        total: 0,
+        scored: false,
+        note: 'judge error: timed out',
+      },
+    ]);
+  });
+});

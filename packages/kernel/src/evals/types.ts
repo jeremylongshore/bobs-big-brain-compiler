@@ -249,6 +249,25 @@ export interface EvalResult {
   details: string;
   /** Wall-clock duration in milliseconds. */
   durationMs: number;
+  /**
+   * Per-page diagnostics for sampled evals (faithfulness). Local diagnostic
+   * output only: never hashed into or copied to an Evidence Bundle.
+   */
+  pages?: EvalPageScore[];
+}
+
+/** One sampled page's outcome inside a sampled eval. */
+export interface EvalPageScore {
+  /** Workspace-relative path of the compiled page. */
+  path: string;
+  /** Page score in [0, 1]; 0 when unscored. */
+  score: number;
+  supported: number;
+  total: number;
+  /** False when the page could not be read or judged. */
+  scored: boolean;
+  /** One-line judge summary or the reason the page was unscored. */
+  note: string;
 }
 
 /** Aggregate result over a batch run. */

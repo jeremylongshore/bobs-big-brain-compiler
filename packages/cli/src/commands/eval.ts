@@ -22,7 +22,12 @@ import { dirname, resolve as resolvePath } from 'node:path';
 
 import type { Command } from 'commander';
 
-import { createClaudeClient, runCompilationEval, runFaithfulnessEval } from '@ico/compiler';
+import {
+  createClaudeClient,
+  type FaithfulnessReport,
+  runCompilationEval,
+  runFaithfulnessEval,
+} from '@ico/compiler';
 import {
   closeDatabase,
   type EvalBatchResult,
@@ -179,7 +184,7 @@ export async function runEvalCommand(
             : {}),
         });
         result = r.ok
-          ? r.value.result
+          ? withPageScores(r.value.result, r.value.report)
           : {
               spec,
               passed: false,
@@ -352,4 +357,26 @@ export function register(program: Command): void {
         process.exit(1);
       }
     });
+}
+
+/**
+ * Attach a faithfulness report's per-page scores to its EvalResult so a low
+ * mean can be traced to its pages (bead gy905.16). Local diagnostic output
+ * only: the Evidence Bundle maps named fields and never copies `pages`.
+ */
+export function withPageScores(
+  result: EvalResult,
+  report: Pick<FaithfulnessReport, 'pages'>,
+): EvalResult {
+  return {
+    ...result,
+    pages: report.pages.map((p) => ({
+      path: p.outputPath,
+      score: p.score,
+      supported: p.supported,
+      total: p.total,
+      scored: p.scored,
+      note: p.note,
+    })),
+  };
 }

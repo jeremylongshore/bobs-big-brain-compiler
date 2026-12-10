@@ -6,6 +6,7 @@ export type {
   CompilationEvalSpec,
   EvalBatchResult,
   EvalResult,
+  EvalPageScore,
   EvalSpec,
   EvalType,
   FaithfulnessEvalSpec,
