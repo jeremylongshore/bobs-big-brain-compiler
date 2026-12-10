@@ -1,6 +1,8 @@
 """Hermetic process proofs; never load the operator's brain or credentials."""
 
+import contextlib
 import importlib.util
+import io
 import datetime as dt
 import fcntl
 import json
@@ -587,6 +589,47 @@ while not pathlib.Path(sys.argv[-1]).exists():time.sleep(.01)
         with lock.open("a") as stream:
             fcntl.flock(stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
         self.assertFalse(Path(f"/proc/{ready.read_text()}").exists())
+
+    def test_orphan_cleanup_reports_names_and_running_versus_exited(self):
+        lock = self.root / "named.lock"
+        ready = self.root / "named.pid"
+        stubborn = self.root / "named.py"
+        stubborn.write_text("""import fcntl,os,pathlib,signal,sys,time
+f=open(sys.argv[1],"a");fcntl.flock(f,fcntl.LOCK_EX)
+signal.signal(signal.SIGTERM,signal.SIG_IGN)
+pathlib.Path(sys.argv[2]).write_text(str(os.getpid()))
+while True:time.sleep(1)
+""")
+        parent = self.root / "named-parent.py"
+        # One descendant keeps running; one exits unreaped, so the run adopts it as exited.
+        parent.write_text("""import os,pathlib,subprocess,sys,time
+subprocess.Popen([sys.executable,*sys.argv[1:]],start_new_session=True)
+os.spawnlp(os.P_NOWAIT,"true","true")  # Never waited on: adopted as an exited process.
+while not pathlib.Path(sys.argv[-1]).exists():time.sleep(.01)
+time.sleep(.2)
+""")
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            result = entry.run_bounded(["python3", str(parent), str(stubborn), str(lock), str(ready)],
+                                       self.env, seconds=5, kill_grace=0.3)
+        self.assertEqual(result, 0)
+        events = [json.loads(line) for line in out.getvalue().splitlines() if line.startswith("{")]
+        cleanup = [event for event in events if event["event"] == "compile_orphan_cleanup"]
+        self.assertEqual(len(cleanup), 1)
+        report = cleanup[0]
+        self.assertEqual(report["process_count"], 2)
+        self.assertEqual(report["running"], 1)
+        self.assertEqual(report["exited"], 1)
+        self.assertEqual(report["by_name"]["true"], 1)
+        self.assertEqual(sum(report["by_name"].values()), report["process_count"])
+        self.assertNotIn(str(lock), out.getvalue())  # Names only; no command-line arguments.
+
+    def test_summarize_family_orders_by_count_then_name(self):
+        seen = {1: ("bd", "Z"), 2: ("dolt", "S"), 3: ("bd", "Z"), 4: ("node", "S"), 5: ("dolt", "S")}
+        self.assertEqual(entry.summarize_family(seen),
+                         {"running": 3, "exited": 2, "by_name": {"bd": 2, "dolt": 2, "node": 1}})
+        self.assertEqual(list(entry.summarize_family(seen)["by_name"]), ["bd", "dolt", "node"])
+        self.assertEqual(entry.summarize_family({}), {"running": 0, "exited": 0, "by_name": {}})
 
     def test_dispatch_deadline_retains_pending_without_verified_receipt(self):
         self.agent.write_text("#!/usr/bin/env python3\nimport time\ntime.sleep(60)\n")

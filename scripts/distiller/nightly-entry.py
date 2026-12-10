@@ -44,6 +44,32 @@ def process_family(pid):
     return found
 
 
+def describe_family(pids, seen):
+    """Record each owned process's executable name and state the first time it is seen.
+
+    Only the kernel's short command name (/proc/<pid>/stat comm, at most 15 bytes) is read,
+    never the command line, so arguments such as tokens or paths cannot reach the log.
+    """
+    for pid in pids:
+        if pid in seen:
+            continue
+        try:
+            text = Path(f"/proc/{pid}/stat").read_text()
+            seen[pid] = (text[text.index("(") + 1:text.rindex(")")], text.rsplit(") ", 1)[1].split()[0])
+        except (OSError, ValueError, IndexError):
+            continue  # Exited and was reaped before it could be described.
+
+
+def summarize_family(seen):
+    """Counts by executable name plus how many were still running versus already exited."""
+    by_name = {}
+    for name, _state in seen.values():
+        by_name[name] = by_name.get(name, 0) + 1
+    exited = sum(1 for _name, state in seen.values() if state in ("Z", "X"))
+    return {"running": len(seen) - exited, "exited": exited,
+            "by_name": dict(sorted(by_name.items(), key=lambda item: (-item[1], item[0])))}
+
+
 def signal_family(family, sig):
     for pid, started in reversed(list(family.items())):
         try:
@@ -85,6 +111,8 @@ def run_bounded(command, env, seconds, kill_grace=10):
         # Subreaper adoption includes a grandchild orphaned by an earlier inner
         # timeout, even when the main wrapper subsequently returns normally.
         family = owned()
+        seen = {}
+        describe_family(family, seen)
         if family:
             if child.returncode is None:
                 try:
@@ -95,6 +123,7 @@ def run_bounded(command, env, seconds, kill_grace=10):
             deadline = time.monotonic() + kill_grace
             while time.monotonic() < deadline:
                 family.update(owned())
+                describe_family(family, seen)
                 for pid in family:
                     if pid == child.pid:
                         continue
@@ -123,9 +152,10 @@ def run_bounded(command, env, seconds, kill_grace=10):
                 time.sleep(0.01)
         if timed_out:
             print(json.dumps({"event": "compile_run_deadline", "timeout_seconds": seconds,
-                              "kill_grace_seconds": kill_grace}), flush=True)
+                              "kill_grace_seconds": kill_grace, **summarize_family(seen)}), flush=True)
         elif family:
-            print(json.dumps({"event": "compile_orphan_cleanup", "process_count": len(family)}), flush=True)
+            print(json.dumps({"event": "compile_orphan_cleanup", "process_count": len(family),
+                              **summarize_family(seen)}), flush=True)
         return result
     finally:
         subreaper(previous)
