@@ -277,7 +277,7 @@ export async function summarizeSource(
     if (wasTruncated(completionResult.value.stopReason)) {
       rejection = {
         code: 'OUTPUT_TRUNCATED',
-        detail: `provider stopped at the ${maxTokens}-token output ceiling (${completionResult.value.outputTokens} output tokens, reasoning included); raise MAX_TOKENS_PER_OPERATION`,
+        detail: `provider stopped at the ${maxTokens}-token output ceiling (stop reason ${completionResult.value.stopReason}, ${completionResult.value.outputTokens} output tokens, reasoning included); raise MAX_TOKENS_PER_OPERATION`,
         excerpt: content.trim().slice(0, 120),
       };
       continue;

@@ -284,6 +284,10 @@ describe('createClaudeClient — OpenAI-compatible providers', () => {
       // Truncated reasoning is NOT an answer — better to report nothing than to
       // feed half a thought to a JSON parser.
       expect(result.value.content).toBe('');
+      // The provider's cut-off reason must survive to the client boundary: the
+      // summarize pass classifies this reply as OUTPUT_TRUNCATED from it, not
+      // as EMPTY_OUTPUT from the stripped-empty content.
+      expect(result.value.stopReason).toBe('length');
     }
   });
 

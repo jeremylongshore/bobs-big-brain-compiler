@@ -693,7 +693,11 @@ describe('summarizeSource', () => {
   // reply cut off mid-thought strips to '' and used to be traced as
   // EMPTY_OUTPUT, hiding the real cause (4 such skips per nightly run).
   it.each([
-    ['a reasoning reply cut off mid-thought (empty after think-strip)', '', 'length'],
+    [
+      'an empty reply with stopReason length (the adapter output for an unterminated think block)',
+      '',
+      'length',
+    ],
     ['a valid-looking page cut off at the ceiling', MOCK_API_RESPONSE, 'max_tokens'],
   ])(
     'skips-with-trace as OUTPUT_TRUNCATED, without retry, for %s',
@@ -726,6 +730,7 @@ describe('summarizeSource', () => {
       );
       expect(rejection?.payload['code']).toBe('OUTPUT_TRUNCATED');
       expect(String(rejection?.payload['detail'])).toContain('4096-token output ceiling');
+      expect(String(rejection?.payload['detail'])).toContain(`stop reason ${stopReason}`);
     },
   );
 
