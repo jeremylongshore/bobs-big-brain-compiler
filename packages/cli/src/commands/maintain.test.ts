@@ -640,6 +640,105 @@ describe('ico maintain planning', () => {
     expect(verified.progress.remaining).toBe(0);
   });
 
+  it('treats a one-off provider timeout as partial, but fails when the same source times out again', async () => {
+    const dbPath = join(workspace, '.ico', 'state.db');
+    const dbResult = initDatabase(dbPath);
+    expect(dbResult.ok).toBe(true);
+    if (!dbResult.ok) return;
+    try {
+      expect(registerMount(dbResult.value, 'live-repo', mounted).ok).toBe(true);
+      writeFileSync(join(mounted, 'a.md'), '# Alpha\nA durable alpha decision.\n', 'utf-8');
+      writeFileSync(join(mounted, 'b.md'), '# Beta\nA durable beta decision.\n', 'utf-8');
+    } finally {
+      closeDatabase(dbResult.value);
+    }
+
+    const summary = () =>
+      ok({
+        content: `---\ntype: source-summary\nid: ${randomUUID()}\ntitle: Transient Source\nsource_id: ${randomUUID()}\nsource_path: raw/notes/source.md\ncompiled_at: 2026-12-10T00:00:00.000Z\nmodel: MiniMax-M3\ncontent_hash: abc123\n---\n\n## Summary\n\nThis source records a durable decision with enough grounded detail for deterministic validation.`,
+        inputTokens: 120,
+        outputTokens: 60,
+        model: 'MiniMax-M3',
+        stopReason: 'stop',
+      });
+    // Times out on any request about the beta source; everything else succeeds.
+    const flaky = (failure: string): ClaudeClient => ({
+      createCompletion: vi.fn((...args: unknown[]) =>
+        Promise.resolve(
+          JSON.stringify(args).includes('beta decision') ? err(new Error(failure)) : summary(),
+        ),
+      ),
+    });
+    const options = {
+      maxCandidates: '5',
+      dailyCeilingUsd: '10',
+      debounceSeconds: '0',
+      lockWaitSeconds: '1',
+    };
+
+    const first = await runMaintenance(workspace, dbPath, options, {
+      createClient: () => flaky('Provider API request timed out'),
+    });
+    expect(first.status).toBe('partial');
+    expect(first.errorCode).toBe('source_compile_transient');
+    expect(first.progress.failed).toBe(1);
+    expect(first.transientFailures).toHaveLength(1);
+    expect(first.transientFailures?.[0]).toMatch(/b-[0-9a-f]+\.md$|b\.md$/);
+
+    // The same source times out again while new work compiles: no longer transient.
+    writeFileSync(join(mounted, 'c.md'), '# Gamma\nA durable gamma decision.\n', 'utf-8');
+    const second = await runMaintenance(workspace, dbPath, options, {
+      createClient: () => flaky('Provider API request timed out'),
+    });
+    expect(second.status).toBe('failure');
+    expect(second.errorCode).toBe('source_compile_failed');
+
+    // A healthy provider clears the backlog.
+    const third = await runMaintenance(workspace, dbPath, options, {
+      createClient: () => ({ createCompletion: vi.fn(() => Promise.resolve(summary())) }),
+    });
+    expect(third.status).toBe('compiled');
+    expect(third.errorCode).toBeNull();
+    expect(third.transientFailures).toBeUndefined();
+  });
+
+  it('still fails a run whose only failure is not a transient provider error', async () => {
+    const dbPath = join(workspace, '.ico', 'state.db');
+    const dbResult = initDatabase(dbPath);
+    expect(dbResult.ok).toBe(true);
+    if (!dbResult.ok) return;
+    try {
+      expect(registerMount(dbResult.value, 'live-repo', mounted).ok).toBe(true);
+      writeFileSync(join(mounted, 'a.md'), '# Alpha\nA durable alpha decision.\n', 'utf-8');
+      writeFileSync(join(mounted, 'b.md'), '# Beta\nA durable beta decision.\n', 'utf-8');
+    } finally {
+      closeDatabase(dbResult.value);
+    }
+    const client: ClaudeClient = {
+      createCompletion: vi.fn((...args: unknown[]) =>
+        Promise.resolve(
+          JSON.stringify(args).includes('beta decision')
+            ? err(new Error('MiniMax API bad_request_error (HTTP 400)'))
+            : ok({
+                content: `---\ntype: source-summary\nid: ${randomUUID()}\ntitle: Alpha\nsource_id: ${randomUUID()}\nsource_path: raw/notes/source.md\ncompiled_at: 2026-12-10T00:00:00.000Z\nmodel: MiniMax-M3\ncontent_hash: abc123\n---\n\n## Summary\n\nThis source records a durable decision with enough grounded detail for deterministic validation.`,
+                inputTokens: 120,
+                outputTokens: 60,
+                model: 'MiniMax-M3',
+                stopReason: 'stop',
+              }),
+        ),
+      ),
+    };
+    const receipt = await runMaintenance(
+      workspace,
+      dbPath,
+      { maxCandidates: '5', dailyCeilingUsd: '10', debounceSeconds: '0', lockWaitSeconds: '1' },
+      { createClient: () => client },
+    );
+    expect(receipt.status).toBe('failure');
+    expect(receipt.errorCode).toBe('source_compile_failed');
+  });
+
   it('does not let an older path-level summary mask a failed changed-source recompile', async () => {
     const dbPath = join(workspace, '.ico', 'state.db');
     const dbResult = initDatabase(dbPath);
