@@ -1273,6 +1273,43 @@ describe('ico maintain planning', () => {
       expect(again.progress.governedExcluded).toBe(1);
     });
 
+    it('ignores a stale marker on an older hash once a newer hash compiled', async () => {
+      // The excluded row (old hash) keeps its marker; only the newest row counts.
+      writeFileSync(join(mounted, 'long.md'), '# Long\nThe design record, rewritten.\n', 'utf-8');
+      const edited = await maintain(summaryClient().client);
+      expect(edited.progress).toMatchObject({ processed: 1, governedExcluded: 0 });
+      await expect(
+        readmitExcludedSources(workspace, dbPath(), {
+          reason,
+          origins: ['live-repo:long.md'],
+          lockWaitSeconds: '1',
+        }),
+      ).rejects.toThrow('Not currently excluded');
+      await expect(
+        readmitExcludedSources(workspace, dbPath(), {
+          reason,
+          allExcluded: true,
+          lockWaitSeconds: '1',
+        }),
+      ).rejects.toThrow('No source is currently excluded');
+    });
+
+    it('does not re-admit a retired origin', async () => {
+      rmSync(join(mounted, 'long.md'));
+      await retireRemovedSources(workspace, dbPath(), {
+        reason: 'Design record withdrawn from the mount on purpose',
+        allRemoved: true,
+        lockWaitSeconds: '1',
+      });
+      await expect(
+        readmitExcludedSources(workspace, dbPath(), {
+          reason,
+          allExcluded: true,
+          lockWaitSeconds: '1',
+        }),
+      ).rejects.toThrow('No source is currently excluded');
+    });
+
     it('refuses the whole request when a named origin is not excluded', async () => {
       writeFileSync(join(mounted, 'fine.md'), '# Fine\nA compiled decision.\n', 'utf-8');
       await maintain(summaryClient().client);

@@ -1675,17 +1675,22 @@ export async function readmitExcludedSources(
 
         const sourcesResult = listSources(db);
         if (!sourcesResult.ok) throw sourcesResult.error;
-        // Excluded rows per origin. A retired origin is not re-admitted: its
-        // file is gone, and retirement is the decision that governs it.
+        // Decide from the newest row per origin, exactly as the scan does: an
+        // older hash's leftover marker excludes nothing once a newer hash has
+        // compiled. Skip origins whose newest row already has a summary (the
+        // scan counts those unchanged, so the marker has no effect) and retired
+        // origins (their file is gone; retirement is the governing decision).
+        const compiledSourceIds = sourceIdsWithSummaries(db);
         const excludedByOrigin = new Map<string, { rows: Source[]; reason: string }>();
-        for (const source of sourcesResult.value) {
-          const origin = parseOrigin(source);
+        for (const newest of newestSourceByOrigin(sourcesResult.value).values()) {
+          const origin = parseOrigin(newest);
           if (origin === null || typeof origin.excludedReason !== 'string') continue;
           if (typeof origin.retiredAt === 'string') continue;
-          const key = `${origin.mountId}:${origin.relativePath}`;
-          const entry = excludedByOrigin.get(key) ?? { rows: [], reason: origin.excludedReason };
-          entry.rows.push(source);
-          excludedByOrigin.set(key, entry);
+          if (compiledSourceIds.has(newest.id)) continue;
+          excludedByOrigin.set(`${origin.mountId}:${origin.relativePath}`, {
+            rows: [newest],
+            reason: origin.excludedReason,
+          });
         }
 
         let selected: string[];
