@@ -31,6 +31,7 @@ commit two
 cat > "$TEST_ROOT/ico" <<'EOF'
 #!/usr/bin/env bash
 printf 'ico ran\n' >> "$STUB_CAPTURE"
+printf 'max_tokens=%s\n' "${MAX_TOKENS_PER_OPERATION:-unset}" >> "$STUB_CAPTURE"
 printf '{"status":"verified_noop","errorCode":null}\n' > "$STUB_WS/.ico/maintenance/latest.json"
 EOF
 chmod +x "$TEST_ROOT/ico"
@@ -42,6 +43,7 @@ capture="$TEST_ROOT/capture.log"
 run_wrapper() {
   : > "$capture"
   env STUB_CAPTURE="$capture" STUB_WS="$TEST_ROOT/ws" \
+    ${ICO_MAINTAIN_MAX_TOKENS:+ICO_MAINTAIN_MAX_TOKENS="$ICO_MAINTAIN_MAX_TOKENS"} \
     ICO_BIN="$TEST_ROOT/ico" ICO_WORKSPACE="$TEST_ROOT/ws" \
     ICO_PROVIDER_FILE=/nonexistent ICO_MAINTAIN_STATE_DIR="$TEST_ROOT/state" \
     AF_LIB="$TEST_ROOT/alert-floor.sh" ICO_MOUNT_CHECKOUT_ROOT="$TEST_ROOT/mounts" \
@@ -57,6 +59,10 @@ expected="$(git -C "$TEST_ROOT/seed" rev-parse HEAD)"
 [ "$(jq -r '.mountHeads.repo' "$TEST_ROOT/state/last.ok")" = "$expected" ] || fail 'last.ok lacks the compiled head'
 [ "$(jq -r '.mountHeads | keys | length' "$TEST_ROOT/state/last.ok")" = 1 ] || fail 'a non-clone directory was treated as a mount clone'
 grep -q '^ico ran$' "$capture" || fail 'ico did not run'
+# The reasoning model needs output headroom beyond the compiler's 4096 default.
+grep -q '^max_tokens=16384$' "$capture" || fail 'ico did not get the 16384 output ceiling'
+ICO_MAINTAIN_MAX_TOKENS=9000 run_wrapper || fail 'ceiling override run failed'
+grep -q '^max_tokens=9000$' "$capture" || fail 'ICO_MAINTAIN_MAX_TOKENS did not override the ceiling'
 
 # Each refusal must alert, exit non-zero, and never run ico.
 expect_refusal() {

@@ -689,6 +689,46 @@ describe('summarizeSource', () => {
     expect(rejection?.payload['modelCalls']).toHaveLength(2);
   });
 
+  // Regression: MiniMax-M3 spends the output ceiling on its <think> block. A
+  // reply cut off mid-thought strips to '' and used to be traced as
+  // EMPTY_OUTPUT, hiding the real cause (4 such skips per nightly run).
+  it.each([
+    ['a reasoning reply cut off mid-thought (empty after think-strip)', '', 'length'],
+    ['a valid-looking page cut off at the ceiling', MOCK_API_RESPONSE, 'max_tokens'],
+  ])(
+    'skips-with-trace as OUTPUT_TRUNCATED, without retry, for %s',
+    async (_label, content, stopReason) => {
+      const complete = vi
+        .fn<ClaudeClient['createCompletion']>()
+        .mockResolvedValue(
+          ok({ content, inputTokens: 7652, outputTokens: 4096, model: 'MiniMax-M3', stopReason }),
+        );
+      const result = await summarizeSource(
+        { createCompletion: complete },
+        env.db,
+        env.wsRoot,
+        SOURCE_ID,
+        'Real source body.',
+        SOURCE_PATH,
+        CONTENT_HASH,
+        { maxTokens: 4096 },
+      );
+      expect(result.ok).toBe(false);
+      if (result.ok) return;
+      expect(result.error).toBeInstanceOf(CompileSkipError);
+      expect(result.error.message).toContain('OUTPUT_TRUNCATED');
+      expect(complete).toHaveBeenCalledTimes(1);
+      expect(
+        readdirSync(join(env.wsRoot, 'wiki', 'sources')).filter((name) => name.endsWith('.md')),
+      ).toEqual([]);
+      const rejection = traceEnvelopes(env.wsRoot).find(
+        (entry) => entry.event_type === 'compile.validation.reject',
+      );
+      expect(rejection?.payload['code']).toBe('OUTPUT_TRUNCATED');
+      expect(String(rejection?.payload['detail'])).toContain('4096-token output ceiling');
+    },
+  );
+
   it('stamps deterministic pass provenance (compiled_by, pass_version, real path/hash) on the page', async () => {
     const client = mockClient(MOCK_API_RESPONSE);
     const result = await summarizeSource(

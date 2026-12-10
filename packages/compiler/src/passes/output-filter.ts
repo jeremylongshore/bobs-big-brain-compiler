@@ -124,7 +124,13 @@ export type OutputRejectCode =
   | 'NON_MARKDOWN_JUNK'
   // Emitted by the summarize path when the output passes the junk filter but
   // fails the full frontmatter Zod schema (a missing/ill-typed field).
-  | 'SCHEMA_INVALID';
+  | 'SCHEMA_INVALID'
+  // Emitted by the summarize path when the provider stopped at the output-token
+  // ceiling. A reasoning model (MiniMax-M3) spends that same ceiling on its
+  // <think> block, so a cut-off reply often strips to nothing; without this code
+  // the cause was misreported as EMPTY_OUTPUT. Not retryable: the same ceiling
+  // truncates the same way, so the fix is more headroom, not another call.
+  | 'OUTPUT_TRUNCATED';
 
 /**
  * Which rejection classes are worth a single re-prompt.
