@@ -297,6 +297,12 @@ jobs:
       - name: Shellcheck ICO maintenance wrapper
         run: shellcheck --severity=error scripts/operations/ico-maintain-daily.sh scripts/operations/test-ico-maintain-daily.sh
 
+      - name: Verify faithfulness eval fails without a judge
+        run: bash scripts/eval/test-bbb-compile-faithfulness.sh
+
+      - name: Shellcheck faithfulness eval
+        run: shellcheck --severity=error scripts/eval/bbb-compile-faithfulness.sh scripts/eval/test-bbb-compile-faithfulness.sh
+
   arch-check:
     name: Architecture Rules
     runs-on: ubuntu-latest

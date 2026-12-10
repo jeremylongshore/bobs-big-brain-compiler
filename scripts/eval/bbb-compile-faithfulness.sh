@@ -25,7 +25,7 @@
 # semantic tables are untouched.
 #
 # EXIT CODES
-#   0  floor held (or an honest, logged SKIP — degrade, never crash)
+#   0  floor held (or a logged SKIP when there is no brain workspace)
 #   1  regression: mean groundedness fell below the committed floor
 #   2  infrastructure failure (build broke, eval crashed, no score in output)
 #
@@ -37,9 +37,12 @@
 # ENV (all optional):
 #   BBB_FAITHFULNESS_WORKSPACE  brain workspace (default ~/.teamkb/brain)
 #   ICO_PROVIDER                judge provider (default minimax)
-#   <PROVIDER>_API_KEY          judge key; else decrypted in-process from the
-#                               sops-encrypted estate dotenv (never to disk)
-#   BBB_FAITHFULNESS_SOPS_FILE  the estate dotenv (default intent-eval-lab/.env.sops)
+#   <PROVIDER>_API_KEY          judge key; else decrypted in-process (never to
+#                               disk) from the provider file, then the dotenv
+#   BBB_FAITHFULNESS_PROVIDER_FILE  sops JSON with {"<provider>":{"key":...}}
+#                               (default ~/.config/intentsolutions/api-providers.sops.json,
+#                               the same file the nightly compile reads)
+#   BBB_FAITHFULNESS_SOPS_FILE  legacy estate dotenv (default intent-eval-lab/.env.sops)
 set -uo pipefail
 umask 077
 
@@ -62,6 +65,7 @@ if [ "$PROVIDER" = "minimax" ]; then
   export ICO_BASE_URL="${ICO_BASE_URL:-https://api.minimax.io/anthropic}"
 fi
 SOPS_FILE="${BBB_FAITHFULNESS_SOPS_FILE:-$HOME/000-projects/intent-eval-platform/intent-eval-lab/.env.sops}"
+PROVIDER_FILE="${BBB_FAITHFULNESS_PROVIDER_FILE:-$HOME/.config/intentsolutions/api-providers.sops.json}"
 STATE_DIR="$HOME/.local/state/bbb-compile-faithfulness"
 HISTORY="$STATE_DIR/history.log"
 REPORT="$STATE_DIR/last-report.json"
@@ -77,17 +81,27 @@ if [ ! -f "$WORKSPACE/.ico/state.db" ]; then
   exit 0
 fi
 
-# Judge key: env wins; else decrypt the estate dotenv via a sops PIPE
-# (in-process only — never written to disk, never logged).
+# Judge key: env wins; else decrypt via a sops PIPE (in-process only — never
+# written to disk, never logged): first the provider file the nightly compile
+# uses, then the legacy estate dotenv.
 KEY_ENV_NAME="$(echo "$PROVIDER" | tr '[:lower:]' '[:upper:]' | tr -c 'A-Z0-9' '_' | sed 's/_$//')_API_KEY"
 JUDGE_KEY="$(printenv "$KEY_ENV_NAME" 2>/dev/null || true)"
+if [ -z "$JUDGE_KEY" ] && command -v sops >/dev/null 2>&1 && [ -f "$PROVIDER_FILE" ]; then
+  JUDGE_KEY="$(sops -d --input-type json --output-type json "$PROVIDER_FILE" 2>/dev/null \
+    | PROVIDER="$PROVIDER" python3 -c 'import json,os,sys
+v=json.load(sys.stdin).get(os.environ["PROVIDER"],{})
+v=v.get("key","") if isinstance(v,dict) else ""
+sys.stdout.write(v if isinstance(v,str) else "")' 2>/dev/null || true)"
+fi
 if [ -z "$JUDGE_KEY" ] && command -v sops >/dev/null 2>&1 && [ -f "$SOPS_FILE" ]; then
   JUDGE_KEY="$(sops -d --input-type dotenv --output-type dotenv "$SOPS_FILE" 2>/dev/null \
     | sed -nE "s/^${KEY_ENV_NAME}=(.*)$/\1/p" | head -1)"
 fi
 if [ -z "$JUDGE_KEY" ]; then
-  note "SKIP: no $KEY_ENV_NAME in env or $SOPS_FILE — judge cannot run (env-gated degrade)"
-  exit 0
+  # Not a skip: an eval that cannot judge measured nothing, and a green exit
+  # would hide that (it did for weeks after the key moved files).
+  note "FAIL: no $KEY_ENV_NAME in env, $PROVIDER_FILE or $SOPS_FILE — judge cannot run"
+  exit 2
 fi
 
 cd "$REPO" || { note "FAIL: cannot cd $REPO"; exit 2; }
