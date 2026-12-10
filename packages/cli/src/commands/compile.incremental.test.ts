@@ -9,14 +9,16 @@
  * zero-LLM-cost — real temp files only.
  */
 
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { parseChangedList } from './compile.js';
+import { closeDatabase, initDatabase, registerSource } from '@ico/kernel';
+
+import { parseChangedList, registerChangedWorkspaceSources } from './compile.js';
 
 function sha256(content: string): string {
   return createHash('sha256').update(content).digest('hex');
@@ -67,5 +69,60 @@ describe('parseChangedList', () => {
     const changed = parseChangedList('raw/notes/missing.md', ws);
     expect(changed).toHaveLength(1);
     expect(changed[0]).toEqual({ path: 'raw/notes/missing.md', hash: '' });
+  });
+});
+
+describe('registerChangedWorkspaceSources supersedes the previous version (gy905.16)', () => {
+  let ws: string;
+  beforeEach(() => {
+    ws = mkdtempSync(join(tmpdir(), 'ico-incr-supersede-'));
+    mkdirSync(join(ws, 'raw', 'notes'), { recursive: true });
+    mkdirSync(join(ws, '.ico'), { recursive: true });
+  });
+  afterEach(() => rmSync(ws, { recursive: true, force: true }));
+
+  const sha = (text: string) => createHash('sha256').update(text).digest('hex');
+
+  it('marks the summary built from the old source row stale when a changed file is re-registered', () => {
+    const opened = initDatabase(join(ws, '.ico', 'state.db'));
+    expect(opened.ok).toBe(true);
+    if (!opened.ok) return;
+    const db = opened.value;
+    try {
+      const path = 'raw/notes/tracker.md';
+      const oldText = '# Tracker\n\nVersion 1\n';
+      const old = registerSource(db, { path, type: 'markdown', hash: sha(oldText) });
+      expect(old.ok).toBe(true);
+      if (!old.ok) return;
+      db.prepare(
+        `INSERT INTO compilations (id, source_id, type, output_path, compiled_at, model, tokens_used)
+         VALUES (?, ?, 'summary', 'wiki/sources/tracker--old.md', ?, 'MiniMax-M3', 10)`,
+      ).run(randomUUID(), old.value.id, new Date().toISOString());
+
+      const newText = '# Tracker\n\nVersion 2\n';
+      writeFileSync(join(ws, path), newText, 'utf-8');
+      const registered = registerChangedWorkspaceSources(
+        { workspacePath: ws, db },
+        [{ path, hash: sha(newText) }],
+        {
+          changedSourcePaths: [path],
+          newSourcePaths: [],
+          unchangedSourcePaths: [],
+          affectedPages: [],
+          conservativeSweep: false,
+        },
+      );
+      expect(registered).toEqual([path]);
+
+      const live = db
+        .prepare<
+          [],
+          { n: number }
+        >(`SELECT COUNT(*) AS n FROM compilations WHERE output_path = 'wiki/sources/tracker--old.md' AND stale = 0`)
+        .get();
+      expect(live?.n).toBe(0);
+    } finally {
+      closeDatabase(db);
+    }
   });
 });

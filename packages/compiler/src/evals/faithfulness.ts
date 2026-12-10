@@ -451,7 +451,10 @@ export async function runFaithfulnessEval(
   const threshold = spec.threshold ?? 0.8;
   const correlationId = options.correlationId ?? randomUUID();
   const sampleSize = spec.sample_size ?? 5;
-  const maxTokens = options.maxTokens ?? 1024;
+  // 4096, not 1024: reasoning judges (MiniMax-M3) spend thinking tokens from the
+  // same output budget, and a claim-dense page then truncated mid-JSON and was
+  // dropped as unscored (bead gy905.16).
+  const maxTokens = options.maxTokens ?? 4096;
   const maxSourceChars = options.maxSourceChars ?? 24_000;
 
   const runTrace = writeTrace(

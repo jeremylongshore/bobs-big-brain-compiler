@@ -204,6 +204,7 @@ export {
   type CompilationEvalSpec,
   type EvalBatchResult,
   type EvalResult,
+  type EvalPageScore,
   type EvalSpec,
   type EvalType,
   type FaithfulnessEvalSpec,

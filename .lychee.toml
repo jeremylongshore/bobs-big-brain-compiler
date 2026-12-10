@@ -43,6 +43,11 @@ exclude = [
   # release-please writes compare/vPREV...vNEXT links before the vNEXT tag exists;
   # they 404 on every release PR and resolve once the release is cut.
   "^https?://github\\.com/jeremylongshore/bobs-big-brain-compiler/compare/",
+  # release-please also writes this repo's own issue/PR links. GitHub answers the
+  # CI runner with 500 on some heavy PR pages (issues/192 → pull/192 failed three
+  # reruns on 2026-12-10 while loading fine elsewhere); the links are generated
+  # from merged PRs, so checking them only adds false failures.
+  "^https?://github\\.com/jeremylongshore/bobs-big-brain-compiler/(issues|pull)/[0-9]+$",
   # Local/private hosts that lychee can't resolve in CI.
   "^https?://(localhost|127\\.0\\.0\\.1)",
   "^https?://intentsolutions(\\.io)?/(internal|admin)",

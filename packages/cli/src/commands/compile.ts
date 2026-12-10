@@ -41,6 +41,7 @@ import {
   extractConcepts,
   getUncompiledSources,
   identifyGaps,
+  markSupersededCompilationsStale,
   summarizeSource,
   synthesizeTopics,
 } from '@ico/compiler';
@@ -533,12 +534,18 @@ export function registerChangedWorkspaceSources(
       ...(provenance?.metadata !== undefined && { metadata: provenance.metadata }),
     });
     if (!source.ok) throw source.error;
+    // A changed file is re-registered as a new source row. Retire the pages
+    // built from earlier rows for this path, exactly as `ico ingest` does, or
+    // the old summary stays live beside the new one (bead gy905.16).
+    const superseded = markSupersededCompilationsStale(ctx.db, path, source.value.id);
+    if (!superseded.ok) throw superseded.error;
 
     writeTrace(ctx.db, ctx.workspacePath, 'source.incremental-register', {
       sourceId: source.value.id,
       path,
       hash: item.hash,
       type,
+      supersededCompilationsMarkedStale: superseded.value,
     });
     appendAuditLog(
       ctx.workspacePath,
