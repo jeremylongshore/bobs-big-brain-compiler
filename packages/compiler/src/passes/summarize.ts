@@ -23,6 +23,7 @@ import { err, ok, type Result } from '@ico/types';
 
 import type { ClaudeClient } from '../api/claude-client.js';
 import { validateCompiledContent } from '../validation.js';
+import { wasTruncated } from './batch-helper.js';
 import { settleOutputCustody } from './input-custody.js';
 import { wikiOutputFilename } from './output-filename.js';
 import {
@@ -268,6 +269,19 @@ export async function summarizeSource(
         attempt,
       }),
     );
+
+    // Check the stop reason before the content: a reply cut off at the ceiling
+    // is incomplete even when what survived would pass the junk and schema
+    // checks, and a reasoning model's cut-off reply usually strips to '' —
+    // which the junk filter would misreport as EMPTY_OUTPUT.
+    if (wasTruncated(completionResult.value.stopReason)) {
+      rejection = {
+        code: 'OUTPUT_TRUNCATED',
+        detail: `provider stopped at the ${maxTokens}-token output ceiling (stop reason ${completionResult.value.stopReason}, ${completionResult.value.outputTokens} output tokens, reasoning included); raise MAX_TOKENS_PER_OPERATION`,
+        excerpt: content.trim().slice(0, 120),
+      };
+      continue;
+    }
 
     const junkCheck = checkModelOutput(content);
     if (!junkCheck.ok) {

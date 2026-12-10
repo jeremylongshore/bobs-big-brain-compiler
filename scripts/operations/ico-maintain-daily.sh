@@ -22,6 +22,13 @@ BILLING_MODE="${ICO_BILLING_MODE:-metered}"
 DAILY_CEILING_USD="${ICO_DAILY_CEILING_USD:-1}"
 LOCK_WAIT_SECONDS="${ICO_LOCK_WAIT_SECONDS:-600}"
 MAX_CANDIDATES="${ICO_MAINTAIN_MAX_CANDIDATES:-10}"
+# Per-call output ceiling. MiniMax-M3 is a reasoning model and its <think> block
+# counts against this same ceiling: at the compiler's 4096 default, large
+# sources ran out mid-thought and were rejected as empty (measured 2026-12-10:
+# 3,841 of 4,096 tokens spent reasoning on a 40 KB design doc). The model stops
+# on its own well below this, so the ceiling bounds the worst case, not typical
+# spend. Batched passes use it as their floor, so it also lifts their 8000 cap.
+MAX_TOKENS="${ICO_MAINTAIN_MAX_TOKENS:-16384}"
 AF_LIB="${AF_LIB:-$HOME/bin/lib/alert-floor.sh}"
 # Mounts read dedicated clones of merged main under this root, never a shared
 # working tree a session can switch branches in. See runbook 042.
@@ -107,7 +114,7 @@ if [ "$BILLING_MODE" = "metered" ]; then
 fi
 set +e
 timeout --signal=TERM --kill-after=60s "$TIMEOUT_SECONDS" \
-  env ICO_PROVIDER=minimax ICO_MODEL=MiniMax-M3 \
+  env ICO_PROVIDER=minimax ICO_MODEL=MiniMax-M3 MAX_TOKENS_PER_OPERATION="$MAX_TOKENS" \
   "$ICO_BIN" --workspace "$ICO_WORKSPACE" maintain \
     "${billing_args[@]}" \
     --debounce-seconds 0 \
