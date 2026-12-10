@@ -171,6 +171,19 @@ export interface SummaryRunOutcome {
   compiledPaths: string[];
   skippedPaths: string[];
   failedPaths: string[];
+  /** Subset of failedPaths whose failure was a transient provider error (timeout, abort, 429, overload, 5xx). */
+  transientFailedPaths: string[];
+}
+
+/**
+ * True for provider failures that a later retry can plausibly fix. The client
+ * replaces provider errors with fixed, sanitized messages (claude-client.ts
+ * sanitizeApiError), so matching those strings never inspects untrusted text.
+ */
+export function isTransientProviderError(message: string): boolean {
+  return /request timed out|request aborted|operation was aborted|connection failed|rate_limit_error|overloaded_error|server_error/.test(
+    message,
+  );
 }
 
 export async function runSummarize(
@@ -201,7 +214,7 @@ export async function runSummarize(
         ? 'No uncompiled sources found. Run `ico ingest` first.'
         : 'No selected sources need summary compilation.';
     process.stdout.write(formatWarning(warning) + '\n');
-    return { compiledPaths: [], skippedPaths: [], failedPaths: [] };
+    return { compiledPaths: [], skippedPaths: [], failedPaths: [], transientFailedPaths: [] };
   }
 
   process.stdout.write(formatInfo(`Found ${sources.length} uncompiled source(s).`) + '\n');
@@ -213,6 +226,7 @@ export async function runSummarize(
   const compiledPaths: string[] = [];
   const skippedPaths: string[] = [];
   const failedPaths: string[] = [];
+  const transientFailedPaths: string[] = [];
 
   for (const source of sources) {
     const absPath = join(ctx.workspacePath, source.path);
@@ -262,6 +276,7 @@ export async function runSummarize(
       process.stderr.write(formatWarning(`  Failed: ${source.path}: ${errMsg}`) + '\n');
       failed++;
       failedPaths.push(source.path);
+      if (isTransientProviderError(errMsg)) transientFailedPaths.push(source.path);
 
       // Auth/permission errors fast-fail — the same bad key will fail every
       // remaining source identically. Exit 2 distinguishes config failures
@@ -303,7 +318,7 @@ export async function runSummarize(
       `Summarize pass complete: ${compiled} compiled, ${skipped} skipped (validation), ${failed} failed, ${totalTokens} tokens used.`,
     ) + '\n',
   );
-  return { compiledPaths, skippedPaths, failedPaths };
+  return { compiledPaths, skippedPaths, failedPaths, transientFailedPaths };
 }
 
 /** Run the extract pass: extract concepts and entities from summaries. */
@@ -610,6 +625,7 @@ export async function runAffectedPipelineUnlocked(
     compiledPaths: [],
     skippedPaths: [],
     failedPaths: [],
+    transientFailedPaths: [],
   };
   if (hasSingleSource) {
     options?.onPassStart?.('summary');

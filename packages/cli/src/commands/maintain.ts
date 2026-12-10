@@ -160,6 +160,12 @@ export interface MaintenanceReceipt {
   };
   errorCode: string | null;
   error: string | null;
+  /**
+   * Raw paths that failed only with a transient provider error on a run that
+   * otherwise made progress. Such a run is `partial`; if the same path fails
+   * again on the next run it no longer counts as transient and the run fails.
+   */
+  transientFailures?: string[];
 }
 
 interface MaintenanceOrigin {
@@ -934,7 +940,7 @@ export async function runMaintenance(
         const retryOrder = new Map(
           (previous?.status === 'failure' || previous?.status === 'running'
             ? previous.rawPaths
-            : []
+            : (previous?.transientFailures ?? [])
           ).map((path, index) => [path, index]),
         );
         const orderedCandidates = [...scan.candidates].sort((a, b) => {
@@ -1230,7 +1236,19 @@ export async function runMaintenance(
             dailyCeilingUsd,
           };
 
-          if (failed.length > 0) {
+          // One provider timeout among many compiled sources is not an outage:
+          // the failed source stays pending and is retried first next run. Only
+          // a run that made progress, failed only transiently, and is not
+          // repeating last run's transient failure is downgraded to partial.
+          const transient = new Set(pipeline.summary.transientFailedPaths);
+          const repeated = new Set(previous?.transientFailures ?? []);
+          const onlyTransient =
+            failed.length > 0 &&
+            completed.length > 0 &&
+            failed.every(
+              (candidate) => transient.has(candidate.rawPath) && !repeated.has(candidate.rawPath),
+            );
+          if (failed.length > 0 && !onlyTransient) {
             finalReceipt = fail(
               'source_compile_failed',
               `${failed.length} selected source(s) did not reach a summary or governed exclusion`,
@@ -1243,8 +1261,13 @@ export async function runMaintenance(
             ...base,
             finishedAt: completedAt,
             status: base.progress.remaining > 0 ? 'partial' : 'compiled',
-            errorCode: null,
-            error: null,
+            errorCode: onlyTransient ? 'source_compile_transient' : null,
+            error: onlyTransient
+              ? `${failed.length} source(s) hit a transient provider error and will be retried first next run`
+              : null,
+            ...(onlyTransient
+              ? { transientFailures: failed.map((candidate) => candidate.rawPath) }
+              : {}),
           };
           if (terminalReceipt.status === 'compiled') {
             db.prepare('UPDATE mounts SET last_indexed_at = ?').run(terminalReceipt.finishedAt);
