@@ -1348,7 +1348,10 @@ export interface RetirementReceipt {
   traceEventId: string | null;
 }
 
-function operationDirectory(workspacePath: string, name: 'retirements' | 'relocations'): string {
+function operationDirectory(
+  workspacePath: string,
+  name: 'retirements' | 'relocations' | 'readmissions',
+): string {
   const directory = join(receiptDirectory(workspacePath), name);
   mkdirSync(directory, { recursive: true, mode: 0o700 });
   chmodSync(directory, 0o700);
@@ -1361,7 +1364,7 @@ function retirementDirectory(workspacePath: string): string {
 
 function writeOperationReceipt(
   directory: string,
-  receipt: RetirementReceipt | RelocationReceipt,
+  receipt: RetirementReceipt | RelocationReceipt | ReadmissionReceipt,
 ): string {
   const target = join(directory, `${receipt.runId}.json`);
   const temporary = `${target}.tmp-${process.pid}-${randomUUID()}`;
@@ -1588,6 +1591,242 @@ export async function retireRemovedSources(
     throw new Error('Another brain writer held the lock for the full wait window');
   }
   if (outcome === null) throw new Error('Retirement finished without a result');
+  return outcome;
+}
+
+// ---------------------------------------------------------------------------
+// Re-admission of validation-excluded sources
+// ---------------------------------------------------------------------------
+
+export interface ReadmitOptions {
+  /** Why the exclusions no longer hold. Required; it is the governed record. */
+  reason?: string;
+  /** Origins to re-admit, as `<mount name or id>:<relative path>`. */
+  origins?: string[];
+  /** Re-admit every currently excluded, non-retired origin. */
+  allExcluded?: boolean;
+  dryRun?: boolean;
+  lockWaitSeconds?: string;
+}
+
+export interface ReadmittedOrigin {
+  origin: string;
+  mountName: string;
+  relativePath: string;
+  excludedReason: string;
+  sourceIds: string[];
+}
+
+export interface ReadmissionReceipt {
+  schemaVersion: number;
+  kind: 'source-readmission';
+  runId: string;
+  startedAt: string;
+  finishedAt: string;
+  workspace: string;
+  dryRun: boolean;
+  reason: string;
+  readmitted: ReadmittedOrigin[];
+  traceEventId: string | null;
+}
+
+/**
+ * Clear the governed-exclusion marker from validation-rejected sources so the
+ * next maintenance runs compile them again.
+ *
+ * An exclusion is permanent until the file's bytes change. When the rejection
+ * came from a compiler defect that has since been fixed (quoted frontmatter
+ * read as SCHEMA_INVALID, a reasoning model's truncated reply read as
+ * EMPTY_OUTPUT), the source would otherwise stay out of the brain forever.
+ * Re-admission writes nothing but the marker change: no provider call, no
+ * compiled page. The scheduled run re-validates each source and re-excludes
+ * any that still fail, under its own receipt. Like retirement, it records the
+ * operator's reason, writes a hash-chained trace, an audit line and a receipt,
+ * and refuses the whole request if any named origin is not currently excluded.
+ */
+export async function readmitExcludedSources(
+  workspacePath: string,
+  dbPath: string,
+  opts: ReadmitOptions,
+): Promise<{ receipt: ReadmissionReceipt; receiptPath: string | null }> {
+  const reason = opts.reason?.trim() ?? '';
+  if (reason.length < 10) {
+    throw new Error('--reason is required and must say why the exclusions no longer hold');
+  }
+  const requested = opts.origins ?? [];
+  if ((opts.allExcluded === true) === requested.length > 0) {
+    throw new Error('Pass either --all-excluded or one or more --origin values, not both');
+  }
+  const lockWaitSeconds = finiteNonNegative(opts.lockWaitSeconds, 10, '--lock-wait-seconds');
+  const runId = new Date().toISOString().replace(/[:.]/g, '-');
+  const startedAt = new Date().toISOString();
+  let outcome: { receipt: ReadmissionReceipt; receiptPath: string | null } | null = null;
+
+  const lockResult = await withWriteLock(
+    () => {
+      const dbResult = initDatabase(dbPath);
+      if (!dbResult.ok) throw dbResult.error;
+      const db = dbResult.value;
+      try {
+        const mountsResult = listMounts(db);
+        if (!mountsResult.ok) throw mountsResult.error;
+        const mountNameById = new Map(mountsResult.value.map((m) => [m.id, m.name]));
+        const mountIdByName = new Map(mountsResult.value.map((m) => [m.name, m.id]));
+
+        const sourcesResult = listSources(db);
+        if (!sourcesResult.ok) throw sourcesResult.error;
+        // Decide from the newest row per origin, exactly as the scan does: an
+        // older hash's leftover marker excludes nothing once a newer hash has
+        // compiled. Skip origins whose newest row already has a summary (the
+        // scan counts those unchanged, so the marker has no effect) and retired
+        // origins (their file is gone; retirement is the governing decision).
+        const compiledSourceIds = sourceIdsWithSummaries(db);
+        const excludedByOrigin = new Map<string, { rows: Source[]; reason: string }>();
+        for (const newest of newestSourceByOrigin(sourcesResult.value).values()) {
+          const origin = parseOrigin(newest);
+          if (origin === null || typeof origin.excludedReason !== 'string') continue;
+          if (typeof origin.retiredAt === 'string') continue;
+          if (compiledSourceIds.has(newest.id)) continue;
+          excludedByOrigin.set(`${origin.mountId}:${origin.relativePath}`, {
+            rows: [newest],
+            reason: origin.excludedReason,
+          });
+        }
+
+        let selected: string[];
+        if (opts.allExcluded === true) {
+          selected = [...excludedByOrigin.keys()].sort();
+        } else {
+          const unknown: string[] = [];
+          selected = [];
+          for (const raw of requested) {
+            const separator = raw.indexOf(':');
+            const mountRef = separator > 0 ? raw.slice(0, separator) : '';
+            const relativePath = separator > 0 ? raw.slice(separator + 1) : '';
+            const key = `${mountIdByName.get(mountRef) ?? mountRef}:${relativePath}`;
+            if (excludedByOrigin.has(key)) selected.push(key);
+            else unknown.push(raw);
+          }
+          if (unknown.length > 0) {
+            throw new Error(`Not currently excluded, nothing re-admitted: ${unknown.join(', ')}`);
+          }
+          selected = [...new Set(selected)].sort();
+        }
+        if (selected.length === 0) {
+          throw new Error('No source is currently excluded; nothing to re-admit');
+        }
+
+        const readmitted: ReadmittedOrigin[] = selected.map((key) => {
+          const entry = excludedByOrigin.get(key);
+          if (entry === undefined) throw new Error(`Excluded origin vanished: ${key}`);
+          const first = parseOrigin(entry.rows[0] as Source) as MaintenanceOrigin;
+          return {
+            origin: key,
+            mountName: mountNameById.get(first.mountId) ?? first.mountId,
+            relativePath: first.relativePath,
+            excludedReason: entry.reason,
+            sourceIds: entry.rows.map((row) => row.id).sort(),
+          };
+        });
+
+        const receiptBase = {
+          schemaVersion: RETIREMENT_RECEIPT_SCHEMA_VERSION,
+          kind: 'source-readmission' as const,
+          runId,
+          startedAt,
+          workspace: workspacePath,
+          reason,
+          readmitted,
+        };
+        if (opts.dryRun === true) {
+          outcome = {
+            receipt: {
+              ...receiptBase,
+              finishedAt: new Date().toISOString(),
+              dryRun: true,
+              traceEventId: null,
+            },
+            receiptPath: null,
+          };
+          return;
+        }
+
+        // Prove the post-commit destinations are writable first, as retire does.
+        accessSync(operationDirectory(workspacePath, 'readmissions'), fsConstants.W_OK);
+        accessSync(join(workspacePath, 'audit', 'log.md'), fsConstants.W_OK);
+
+        const updateMetadata = db.prepare<[string, string], void>(
+          'UPDATE sources SET metadata = ? WHERE id = ?',
+        );
+        const readmittedAt = new Date().toISOString();
+        const apply = db.transaction((): string => {
+          for (const item of readmitted) {
+            for (const row of excludedByOrigin.get(item.origin)?.rows ?? []) {
+              const metadata = JSON.parse(row.metadata ?? '{}') as Record<string, unknown>;
+              const maintenance = { ...(metadata['maintenance'] as Record<string, unknown>) };
+              delete maintenance['excludedReason'];
+              maintenance['readmittedAt'] = readmittedAt;
+              maintenance['readmittedReason'] = reason;
+              maintenance['readmittedRunId'] = runId;
+              metadata['maintenance'] = maintenance;
+              updateMetadata.run(JSON.stringify(metadata), row.id);
+            }
+          }
+          const trace = writeTrace(
+            db,
+            workspacePath,
+            'source.readmit',
+            { runId, reason, origins: readmitted.map((item) => item.origin) },
+            { summary: `Re-admitted ${readmitted.length} excluded source(s): ${reason}` },
+          );
+          if (!trace.ok) throw trace.error;
+          return trace.value.event_id;
+        });
+        const traceEventId = apply();
+        const afterCommit = (error: unknown): Error =>
+          new Error(
+            `Readmission run ${runId} is committed (trace ${traceEventId}) but its ` +
+              `audit line or receipt could not be written: ${
+                error instanceof Error ? error.message : String(error)
+              }`,
+          );
+
+        const audit = appendAuditLog(
+          workspacePath,
+          'source.readmit',
+          `Re-admitted ${readmitted.length} excluded source(s) (run ${runId}): ${reason}`,
+        );
+        if (!audit.ok) throw afterCommit(audit.error);
+
+        const receipt: ReadmissionReceipt = {
+          ...receiptBase,
+          finishedAt: new Date().toISOString(),
+          dryRun: false,
+          traceEventId,
+        };
+        try {
+          outcome = {
+            receipt,
+            receiptPath: writeOperationReceipt(
+              operationDirectory(workspacePath, 'readmissions'),
+              receipt,
+            ),
+          };
+        } catch (error) {
+          throw afterCommit(error);
+        }
+      } finally {
+        closeDatabase(db);
+      }
+    },
+    { waitSeconds: lockWaitSeconds, requireLock: true },
+  );
+
+  if (!lockResult.ok) throw lockResult.error;
+  if (!lockResult.value.ran) {
+    throw new Error('Another brain writer held the lock for the full wait window');
+  }
+  if (outcome === null) throw new Error('Readmission finished without a result');
   return outcome;
 }
 
@@ -1901,6 +2140,61 @@ export function register(program: Command): void {
           formatSuccess(`${verb} ${receipt.retired.length} removed source(s)`) + '\n',
         );
         for (const item of receipt.retired) {
+          process.stdout.write(`  ${item.mountName}:${item.relativePath}\n`);
+        }
+        if (receiptPath !== null) {
+          process.stdout.write(formatInfo(`Receipt: ${receiptPath}`) + '\n');
+        }
+      } catch (error) {
+        process.stderr.write(
+          `${formatError(error instanceof Error ? error.message : String(error))}\n`,
+        );
+        process.exitCode = 1;
+      }
+    });
+
+  maintain
+    .command('readmit')
+    .description(
+      'Clear the validation exclusion from sources so maintenance compiles them again, with a receipt',
+    )
+    .requiredOption(
+      '--reason <text>',
+      'Why the exclusions no longer hold (recorded in the receipt)',
+    )
+    .option(
+      '--origin <mount:path>',
+      'An excluded origin as <mount name or id>:<relative path>; repeatable',
+      (value: string, previous: string[] = []) => [...previous, value],
+    )
+    .option('--all-excluded', 'Re-admit every currently excluded, non-retired origin')
+    .option('--dry-run', 'Show what would be re-admitted without writing anything')
+    .option('--lock-wait-seconds <n>', 'Seconds to wait for the required brain write lock', '10')
+    .action(async (opts: Omit<ReadmitOptions, 'origins'> & { origin?: string[] }, cmd: Command) => {
+      const global = cmd.optsWithGlobals<GlobalOptions>();
+      const resolved = resolveWorkspace(
+        global.workspace !== undefined ? { workspace: global.workspace } : undefined,
+      );
+      if (!resolved.ok) {
+        process.stderr.write(`${formatError(resolved.error.message)}\n`);
+        process.exitCode = 1;
+        return;
+      }
+      try {
+        const { receipt, receiptPath } = await readmitExcludedSources(
+          resolved.value.root,
+          resolved.value.dbPath,
+          { ...opts, origins: opts.origin ?? [] },
+        );
+        if (global.json === true) {
+          process.stdout.write(`${formatJSON(receipt)}\n`);
+          return;
+        }
+        const verb = receipt.dryRun ? 'Would re-admit' : 'Re-admitted';
+        process.stdout.write(
+          formatSuccess(`${verb} ${receipt.readmitted.length} excluded source(s)`) + '\n',
+        );
+        for (const item of receipt.readmitted) {
           process.stdout.write(`  ${item.mountName}:${item.relativePath}\n`);
         }
         if (receiptPath !== null) {
