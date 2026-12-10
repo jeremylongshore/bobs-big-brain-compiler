@@ -25,6 +25,7 @@ import {
   createMeteredMaintenanceClient,
   type MaintenanceReceipt,
   readLatestMaintenanceReceipt,
+  readmitExcludedSources,
   relocateMount,
   retireRemovedSources,
   runMaintenance,
@@ -1166,6 +1167,140 @@ describe('ico maintain planning', () => {
       );
       expect((await maintain(summaryClient().client)).errorCode).toBe(
         'removed_source_requires_retirement',
+      );
+    });
+  });
+
+  describe('re-admitting excluded sources', () => {
+    const reason = 'Rejected by the 4096-token truncation defect fixed in PR #280';
+    // A reasoning model cut off mid-thought: empty content, provider stop reason length.
+    const truncatingClient: ClaudeClient = {
+      createCompletion: vi.fn(() =>
+        Promise.resolve(
+          ok({
+            content: '',
+            inputTokens: 7000,
+            outputTokens: 4096,
+            model: 'MiniMax-M3',
+            stopReason: 'length',
+          }),
+        ),
+      ),
+    };
+
+    beforeEach(async () => {
+      mkdirSync(join(workspace, 'audit'), { recursive: true });
+      writeFileSync(
+        join(workspace, 'audit', 'log.md'),
+        '# ICO Audit Log\n\n| Timestamp | Operation | Summary |\n|-----------|-----------|---------|\n',
+        'utf-8',
+      );
+      const dbResult = initDatabase(dbPath());
+      expect(dbResult.ok).toBe(true);
+      if (!dbResult.ok) return;
+      try {
+        expect(registerMount(dbResult.value, 'live-repo', mounted).ok).toBe(true);
+      } finally {
+        closeDatabase(dbResult.value);
+      }
+      writeFileSync(join(mounted, 'long.md'), '# Long\nA long design record.\n', 'utf-8');
+      const excluded = await maintain(truncatingClient);
+      expect(excluded.status).toBe('compiled');
+      expect(excluded.progress.governedExcluded).toBe(1);
+    });
+
+    it('keeps an excluded source out until re-admitted, then recompiles it once', async () => {
+      // Exclusion is sticky: an unchanged file is never selected again.
+      const stuck = summaryClient();
+      expect((await maintain(stuck.client)).scan.counts.governedExcluded).toBe(1);
+      expect(stuck.calls()).toBe(0);
+
+      const preview = await readmitExcludedSources(workspace, dbPath(), {
+        reason,
+        origins: ['live-repo:long.md'],
+        dryRun: true,
+        lockWaitSeconds: '1',
+      });
+      expect(preview.receiptPath).toBeNull();
+      expect(preview.receipt.readmitted).toHaveLength(1);
+      expect((await maintain(stuck.client)).scan.counts.governedExcluded).toBe(1);
+      expect(stuck.calls()).toBe(0);
+
+      const { receipt, receiptPath } = await readmitExcludedSources(workspace, dbPath(), {
+        reason,
+        origins: ['live-repo:long.md'],
+        lockWaitSeconds: '1',
+      });
+      expect(receipt).toMatchObject({
+        kind: 'source-readmission',
+        dryRun: false,
+        reason,
+        readmitted: [
+          { mountName: 'live-repo', relativePath: 'long.md', excludedReason: 'compile_validation' },
+        ],
+      });
+      expect(receipt.readmitted[0]?.origin).toMatch(/:long\.md$/);
+      expect(receipt.readmitted[0]?.origin).not.toContain('\0');
+      expect(receipt.traceEventId).not.toBeNull();
+      expect(JSON.parse(readFileSync(receiptPath ?? '', 'utf-8'))).toEqual(receipt);
+      expect(statSync(receiptPath ?? '').mode & 0o777).toBe(0o600);
+      expect(readFileSync(join(workspace, 'audit', 'log.md'), 'utf-8')).toContain(
+        `source.readmit | Re-admitted 1 excluded source(s) (run ${receipt.runId}): ${reason}`,
+      );
+
+      const fixed = summaryClient();
+      const recompiled = await maintain(fixed.client);
+      expect(recompiled.status).toBe('compiled');
+      expect(recompiled.progress).toMatchObject({ processed: 1, governedExcluded: 0, failed: 0 });
+      expect(fixed.calls()).toBe(1);
+
+      await expect(
+        readmitExcludedSources(workspace, dbPath(), {
+          reason,
+          allExcluded: true,
+          lockWaitSeconds: '1',
+        }),
+      ).rejects.toThrow('No source is currently excluded');
+    });
+
+    it('re-excludes a re-admitted source that still fails validation', async () => {
+      await readmitExcludedSources(workspace, dbPath(), {
+        reason,
+        allExcluded: true,
+        lockWaitSeconds: '1',
+      });
+      const again = await maintain(truncatingClient);
+      expect(again.progress.governedExcluded).toBe(1);
+    });
+
+    it('refuses the whole request when a named origin is not excluded', async () => {
+      writeFileSync(join(mounted, 'fine.md'), '# Fine\nA compiled decision.\n', 'utf-8');
+      await maintain(summaryClient().client);
+      await expect(
+        readmitExcludedSources(workspace, dbPath(), {
+          reason,
+          origins: ['live-repo:long.md', 'live-repo:fine.md'],
+          lockWaitSeconds: '1',
+        }),
+      ).rejects.toThrow('Not currently excluded, nothing re-admitted: live-repo:fine.md');
+      const stuck = summaryClient();
+      expect((await maintain(stuck.client)).scan.counts.governedExcluded).toBe(1);
+      expect(stuck.calls()).toBe(0);
+    });
+
+    it('requires a reason and exactly one selector', async () => {
+      await expect(
+        readmitExcludedSources(workspace, dbPath(), { reason: 'short', allExcluded: true }),
+      ).rejects.toThrow('--reason is required');
+      await expect(
+        readmitExcludedSources(workspace, dbPath(), {
+          reason,
+          allExcluded: true,
+          origins: ['live-repo:long.md'],
+        }),
+      ).rejects.toThrow('not both');
+      await expect(readmitExcludedSources(workspace, dbPath(), { reason })).rejects.toThrow(
+        'not both',
       );
     });
   });

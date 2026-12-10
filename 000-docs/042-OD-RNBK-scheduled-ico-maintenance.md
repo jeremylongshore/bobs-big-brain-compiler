@@ -82,6 +82,21 @@ Retirement deletes nothing. `raw/` stays append-only and compiled pages stay on 
 
 If a retired file comes back byte-identical, the next run revives it: the content hash proves the retired summary came from those exact bytes, so maintenance clears the retirement, marks the compilations current again, and writes a `source.revive` trace and audit line without a provider call. A file that comes back with different content is an ordinary change and is recompiled.
 
+## Re-admitting excluded sources
+
+A source whose summary fails validation gets the exclusion marker `excludedReason: compile_validation`. It counts under `governedExcluded` and is never selected again while its bytes stay the same. That is right for a genuinely thin source. It is wrong when the rejection came from a compiler defect, such as quoted frontmatter read as `SCHEMA_INVALID` (fixed in #279) or a truncated reasoning reply read as `EMPTY_OUTPUT` (fixed in #280). After a fix like that, re-admit the affected sources so maintenance compiles them again:
+
+```bash
+ico --workspace ~/.teamkb/brain maintain readmit --all-excluded --dry-run \
+  --reason "Rejected by compiler defects fixed in #279 and #280"
+ico --workspace ~/.teamkb/brain maintain readmit --all-excluded \
+  --reason "Rejected by compiler defects fixed in #279 and #280"
+```
+
+`--origin <mount name or id>:<relative path>` (repeatable) selects specific sources. Re-admission refuses the whole request when a named origin is not currently excluded, or when the reason is under 10 characters. It skips retired origins.
+
+Re-admission makes no provider call and writes no page. Under the brain write lock it removes `excludedReason` and records `readmittedAt`, `readmittedReason` and `readmittedRunId` in each source row's `metadata.maintenance`. It writes a `source.readmit` trace event, an audit-log line and a receipt at `.ico/maintenance/readmissions/<run id>.json`. Later scheduled runs select the sources as pending work, `--max-candidates` at a time, and validate each again. A source that still fails is excluded again, under that run's receipt.
+
 ## Relocating a mount
 
 Moving a mount to a different directory must keep its id: origins are keyed `<mount id>:<relative path>`, so `mount remove` plus `mount add` would mint a new id and make every tracked source look removed. Use `maintain relocate`, which keeps the id and records the move:
