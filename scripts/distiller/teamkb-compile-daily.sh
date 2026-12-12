@@ -135,7 +135,8 @@ resolve_minimax_key() {
   return 1
 }
 
-# Resolve which agent binary to use (honors TEAMKB_AGENT; falls back if missing).
+# Resolve which agent binary to use. TEAMKB_AGENT is the operator's choice of provider;
+# a missing binary stops the run rather than sending the material to a different one.
 resolve_agent() {
   case "${TEAMKB_AGENT}" in
     minimax|MiniMax|MINIMAX)
@@ -149,25 +150,20 @@ resolve_agent() {
       if [ -n "$GROK_BIN" ] && [ -x "$GROK_BIN" ]; then
         AGENT_NAME=grok; AGENT_BIN="$GROK_BIN"; return 0
       fi
-      if [ -n "$CLAUDE_BIN" ] && [ -x "$CLAUDE_BIN" ]; then
-        log "WARN: TEAMKB_AGENT=grok but grok not on PATH — falling back to claude"
-        AGENT_NAME=claude; AGENT_BIN="$CLAUDE_BIN"; return 0
-      fi
+      log "FATAL: TEAMKB_AGENT=grok but no grok binary (GROK_BIN=$GROK_BIN); no implicit provider change"
+      return 1
       ;;
     claude|Claude|CLAUDE)
       if [ -n "$CLAUDE_BIN" ] && [ -x "$CLAUDE_BIN" ]; then
         AGENT_NAME=claude; AGENT_BIN="$CLAUDE_BIN"; return 0
       fi
-      if [ -n "$GROK_BIN" ] && [ -x "$GROK_BIN" ]; then
-        log "WARN: TEAMKB_AGENT=claude but claude not on PATH — falling back to grok"
-        AGENT_NAME=grok; AGENT_BIN="$GROK_BIN"; return 0
-      fi
+      log "FATAL: TEAMKB_AGENT=claude but no claude binary (CLAUDE_BIN=$CLAUDE_BIN); no implicit provider change"
+      return 1
       ;;
     *)
       log "FATAL: unknown TEAMKB_AGENT=${TEAMKB_AGENT} (want minimax|grok|claude)"; return 1
       ;;
   esac
-  log "FATAL: no agent binary found (grok=$GROK_BIN claude=$CLAUDE_BIN)"; return 1
 }
 
 # ── Inbox review (jfv.8 / 014-AT-DECR) ────────────────────────────────────────
