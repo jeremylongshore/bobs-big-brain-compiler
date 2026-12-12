@@ -396,6 +396,114 @@ if os.environ.get("FIXTURE_OUTCOME")=="success":
         self.assertEqual(self.run_wrapper().returncode, 2)
         self.assertFalse((self.root / "agent-ran").exists())
 
+    # ── Capture policy selection and the bundled default gate ────────────────
+    def bundled_env(self):
+        self.env.pop("TEAMKB_C8_PREFLIGHT")
+        self.env.pop("TEAMKB_C8_GATE")
+        self.env["TEAMKB_CAPTURE_POLICY"] = "bundled"
+
+    def run_log(self):
+        return (self.root / ".local/state/teamkb-compile-daily/run-2026-09-08.log").read_text()
+
+    def test_bundled_policy_runs_behind_the_shipped_gate(self):
+        self.bundled_env()
+        self.env["FIXTURE_OUTCOME"] = "success"
+        result = self.run_wrapper()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertTrue((self.root / "agent-ran").exists())
+        log = self.run_log()
+        self.assertIn("capture policy: bundled", log)
+        self.assertIn("default-capture-preflight: enforcing", log)
+        config = json.loads((self.root / ".local/state/teamkb-compile-daily/c8-mcp-2026-09-08.json").read_text())
+        args = config["mcpServers"]["governed-brain"]["args"]
+        self.assertEqual(args[args.index("--gate") + 1], str(HERE / "default-capture-gate.sh"))
+
+    def test_no_policy_install_and_no_choice_stops_before_the_agent(self):
+        # Default policy is intent-os; this HOME has none, so the run must stop
+        # rather than fall back to the bundled gate on its own.
+        self.env.pop("TEAMKB_C8_PREFLIGHT")
+        self.env.pop("TEAMKB_C8_GATE")
+        result = self.run_wrapper()
+        self.assertEqual(result.returncode, 2, result.stdout)
+        self.assertFalse((self.root / "agent-ran").exists())
+        self.assertIn("capture policy: intent-os", self.run_log())
+        self.assertIn("C8-live preflight script missing", self.run_log())
+
+    def test_unknown_capture_policy_stops_before_the_agent(self):
+        self.env["TEAMKB_CAPTURE_POLICY"] = "permissive"
+        result = self.run_wrapper()
+        self.assertEqual(result.returncode, 2, result.stdout)
+        self.assertFalse((self.root / "agent-ran").exists())
+        self.assertIn("TEAMKB_CAPTURE_POLICY must be intent-os or bundled", self.run_log())
+
+    def test_bundled_preflight_tests_the_gate_the_run_will_use(self):
+        # The fixture gate passes everything. Named as the run's gate, it must
+        # fail the bundled preflight, so no run starts behind a gate that
+        # refuses nothing.
+        self.bundled_env()
+        self.env["TEAMKB_C8_GATE"] = str(self.gate)
+        result = self.run_wrapper()
+        self.assertEqual(result.returncode, 2, result.stdout)
+        self.assertFalse((self.root / "agent-ran").exists())
+        self.assertIn("NOT ENFORCING", self.run_log())
+
+    def test_bundled_gate_meets_the_capture_contract(self):
+        gate = str(HERE / "default-capture-gate.sh")
+        receipts = self.root / "bundled-receipts.jsonl"
+        self.assertEqual(guard.authorize_capture(
+            {"title": "deploy note", "content": "moved the backend to the new host on Tuesday"},
+            gate, str(receipts)), (True, "accepted"))
+        key = "gh" + "p_" + "B" * 36
+        self.assertEqual(guard.authorize_capture({"content": f"use token {key} for deploys"},
+                                                 gate, str(receipts)), (False, "policy-rejected"))
+        rows = [json.loads(line) for line in receipts.read_text().splitlines()]
+        self.assertEqual([row["decision"] for row in rows], ["pass", "reject"])
+        self.assertEqual(rows[1]["rules"], ["github-token"])
+        self.assertNotIn(key, receipts.read_text())
+        self.assertNotIn("Tuesday", receipts.read_text())
+        self.assertEqual(os.stat(receipts).st_mode & 0o777, 0o600)
+
+    def test_bundled_gate_refuses_each_credential_shape(self):
+        gate = str(HERE / "default-capture-gate.sh")
+        samples = {
+            "private-key-block": "-----BEGIN RSA PRIVATE" + " KEY-----",
+            "aws-access-key": "AKIA" + "ABCDEFGHIJKLMNOP",
+            "llm-provider-key": "sk-" + "a1B2" * 6,
+            "slack-token": "xox" + "b-1234567890-abcdef",
+            "google-api-key": "AIza" + "C" * 35,
+            "stripe-key": "sk_" + "live_" + "D" * 20,
+            "npm-token": "npm_" + "E" * 36,
+            "age-secret-key": "AGE-SECRET-" + "KEY-1" + "F" * 30,
+            "json-web-token": "eyJ" + "a" * 12 + ".eyJ" + "b" * 12 + "." + "c" * 12,
+            "bearer-header": "Authorization: Bearer " + "g" * 24,
+            "credential-in-url": "postgres://admin:" + "hunter22" + "@db.example.invalid/x",
+            "secret-assignment": "API_KEY=" + "q7w8e9r0t1y2",
+            "secret-in-prose": "the pass" + "word is swordfish99",
+        }
+        for rule, text in samples.items():
+            with self.subTest(rule=rule):
+                receipts = self.root / f"r-{rule}.jsonl"
+                self.assertEqual(guard.authorize_capture({"content": f"note: {text}"}, gate, str(receipts)),
+                                 (False, "policy-rejected"))
+                self.assertIn(rule, json.loads(receipts.read_text())["rules"])
+        for harmless in ("token budget was 4000 per call", "password: $DB_PASSWORD from the env",
+                         "api_key=<your key here>", "the password policy needs 12 characters"):
+            with self.subTest(harmless=harmless):
+                self.assertEqual(guard.authorize_capture({"content": harmless}, gate,
+                                                         str(self.root / "harmless.jsonl")), (True, "accepted"))
+
+    def test_bundled_gate_fails_closed_on_bad_input(self):
+        gate = str(HERE / "default-capture-gate.sh")
+        for stdin in ("not json\n", json.dumps({"text": 7}) + "\n", json.dumps({"other": "x"}) + "\n"):
+            with self.subTest(stdin=stdin):
+                result = subprocess.run(["bash", gate, "--receipts", str(self.root / "bad.jsonl")],
+                                        input=stdin, capture_output=True, text=True, timeout=10)
+                self.assertEqual(result.returncode, 2)
+                self.assertEqual(result.stdout, "")
+                self.assertNotIn("not json", result.stderr)
+        missing = subprocess.run(["bash", gate], input="", capture_output=True, text=True, timeout=10)
+        self.assertEqual(missing.returncode, 2)
+
     def test_failed_old_record_does_not_poison_retry(self):
         self.decisions.write_text(json.dumps({"date": "2026-09-08", "mode": "auto", "error": "provider"}) + "\n")
         self.env["FIXTURE_OUTCOME"] = "success"
