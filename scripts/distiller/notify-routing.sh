@@ -22,8 +22,20 @@ notify_routing_log() {
   fi
 }
 
+# Where alerts go, in order:
+#   TEAMKB_ALERT_CMD set  that command, as `<info|high|critical> <topic> <text>`;
+#                         exit 0 means accepted (contract: umbrella 000-docs/042).
+#                         Any install; the alert floor is then not loaded.
+#   the alert floor       ALERT_FLOOR_LIB (Intent OS af_dispatch), when readable.
+#   neither               the alert is skipped and the log says so.
 notify_routing_load() {
   NOTIFY_GOVERNED=0
+  NOTIFY_COMMAND=0
+  if [ -n "${TEAMKB_ALERT_CMD:-}" ]; then
+    NOTIFY_COMMAND=1
+    notify_routing_log "alerts go to TEAMKB_ALERT_CMD"
+    return 0
+  fi
   if [ -r "${ALERT_FLOOR_LIB:-}" ]; then
     # shellcheck disable=SC1090
     . "$ALERT_FLOOR_LIB" 2>/dev/null || true
@@ -42,6 +54,15 @@ notify_estate() {
   local topic="${1:-sys-incidents}" raw="${2:-}" fallback="${3:-}" severity="${4:-info}" receipt rc
   [ -n "$raw" ] || return 0
   fallback="${fallback:-$raw}"
+
+  if [ "${NOTIFY_COMMAND:-0}" -eq 1 ]; then
+    # Bounded so a hung alert command cannot hold the end of the run.
+    rc=0
+    /usr/bin/timeout --kill-after=5s 30 "$TEAMKB_ALERT_CMD" "$severity" "$topic" "$raw" \
+      >>"${LOG:-/dev/null}" 2>&1 || rc=$?
+    [ "$rc" -eq 0 ] || notify_routing_log "WARN: the alert command did not accept topic=$topic (rc=$rc)"
+    return 0
+  fi
 
   if [ "${NOTIFY_GOVERNED:-0}" -eq 1 ]; then
     # Intent OS owns MiniMax-first redacted formatting, evidence preservation,

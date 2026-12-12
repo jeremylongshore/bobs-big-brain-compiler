@@ -452,6 +452,41 @@ if os.environ.get("FIXTURE_OUTCOME")=="success":
         self.assertIn("completed for 2026-09-08 in auto mode.", alerts)
         self.assertNotIn("graduated", alerts)
 
+    def _alert_command(self, rc=0):
+        cmd = self.root / "alert-cmd.sh"
+        cmd.write_text('#!/bin/sh\nprintf "%s|%s|%s\\n" "$1" "$2" "$3" >> "$HOME/alert-cmd"\n'
+                       f'exit {rc}\n')
+        cmd.chmod(0o755)
+        floor = self.root / "alert-floor.sh"
+        floor.write_text('af_dispatch() { echo floor >> "$HOME/floor-called"; }\n')
+        self.env.update(TEAMKB_ALERT_CMD=str(cmd), TEAMKB_ALERT_FLOOR=str(floor))
+
+    def test_alert_command_receives_the_status_alert_instead_of_the_floor(self):
+        self._alert_command()
+        self.env.update(FIXTURE_OUTCOME="success")
+        result = self.run_wrapper()
+        self.assertEqual(result.returncode, 0, result.stdout)
+        alerts = (self.root / "alert-cmd").read_text().splitlines()
+        self.assertEqual(len(alerts), 1, alerts)
+        self.assertTrue(alerts[0].startswith("info|sys-automation|2026-09-08: teamkb-compile auto OK"), alerts)
+        self.assertFalse((self.root / "floor-called").exists())
+
+    def test_alert_command_receives_an_early_abort_as_critical(self):
+        self._alert_command()
+        self.gate.unlink()
+        self.assertEqual(self.run_wrapper().returncode, 2)
+        alerts = (self.root / "alert-cmd").read_text()
+        self.assertIn("critical|sys-incidents|teamkb-compile aborted early", alerts)
+        self.assertFalse((self.root / "floor-called").exists())
+
+    def test_refusing_alert_command_is_logged_and_does_not_fail_the_run(self):
+        self._alert_command(rc=1)
+        self.env.update(FIXTURE_OUTCOME="success")
+        result = self.run_wrapper()
+        self.assertEqual(result.returncode, 0, result.stdout)
+        logs = "".join(p.read_text() for p in (self.root / ".local/state/teamkb-compile-daily").glob("*.log"))
+        self.assertIn("WARN: the alert command did not accept topic=sys-automation (rc=1)", logs)
+
     def test_expired_oauth_is_not_passed_to_configured_minimax(self):
         self.run_wrapper()
         child_env = json.loads((self.root / "agent-ran").read_text())
