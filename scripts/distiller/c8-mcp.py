@@ -10,6 +10,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 import threading
@@ -20,17 +21,33 @@ ALLOWED_TOOLS = {
 }
 
 
+UNSET_VARIABLE = re.compile(r"\$\{?([A-Za-z_][A-Za-z0-9_]*)")
+
+
+def expand_or_refuse(value):
+    """Expand $VAR/${VAR}; refuse a variable that is not set.
+
+    os.path.expandvars leaves an unset variable as literal text, which would
+    otherwise reach the brain as, for example, a tenant named "${TEAMKB_TENANT_ID}".
+    """
+    expanded = os.path.expandvars(str(value))
+    missing = UNSET_VARIABLE.search(expanded)
+    if missing:
+        raise ValueError(f"brain MCP config uses {missing.group(1)}, which is not set")
+    return expanded
+
+
 def native_config(path):
     config = json.loads(Path(path).read_text())["mcpServers"]["governed-brain"]
     command = [config["command"], *config.get("args", [])]
     if not all(isinstance(value, str) and value for value in command):
         raise ValueError("invalid native MCP command")
     env = os.environ.copy()
-    env.update({key: os.path.expandvars(str(value)) for key, value in config.get("env", {}).items()})
+    env.update({key: expand_or_refuse(value) for key, value in config.get("env", {}).items()})
     # This job owns the local brain, never an inherited remote/team-mode writer.
     env.pop("TEAMKB_API_URL", None)
     env.pop("TEAMKB_API_TOKEN", None)
-    return [os.path.expandvars(value) for value in command], env
+    return [expand_or_refuse(value) for value in command], env
 
 
 def authorize_capture(arguments, gate, receipts):

@@ -485,6 +485,24 @@ if [ ! -f "$MCP_CONFIG" ]; then
 fi
 
 NATIVE_MCP_CONFIG="$MCP_CONFIG"
+# The config may name settings such as ${TEAMKB_TENANT_ID} and
+# ${TEAMKB_PLUGIN_RUNTIME}. Resolve it now, the same way the capture proxy and
+# the verifier will, so an unset one stops the run before any agent starts.
+if ! config_error="$(python3 - "$SCRIPT_DIR/c8-mcp.py" "$NATIVE_MCP_CONFIG" 2>&1 <<'PY_RESOLVE'
+import importlib.util
+import sys
+spec = importlib.util.spec_from_file_location("nightly_c8", sys.argv[1])
+module = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(module)
+try:
+    module.native_config(sys.argv[2])
+except (ValueError, KeyError, OSError) as error:
+    print(error)
+    raise SystemExit(1)
+PY_RESOLVE
+)"; then
+  log "FATAL: brain MCP config at $NATIVE_MCP_CONFIG cannot be resolved: ${config_error}"; exit 78
+fi
 MCP_CONFIG="$LOG_DIR/c8-mcp-${TARGET}.json"
 if ! python3 - "$MCP_CONFIG" "$SCRIPT_DIR/c8-mcp.py" "$NATIVE_MCP_CONFIG" "$C8_GATE" "$LOG_DIR/c8-${TARGET}.jsonl" <<'PY_C8'
 import json
