@@ -1,5 +1,15 @@
 # AGENTS.md — AI Agent Operations for intentional-cognition-os
 
+## Essential commands
+
+```bash
+pnpm check:changed          # before every push: runs the tests your change touches, or every test when unsure
+pnpm check:changed --print  # show what it would run and why; runs nothing
+pnpm build && pnpm test     # every package's tests plus the integration suite
+```
+
+`check:changed` also runs from the pre-push hook on branch pushes, and is instant when the same tree already passed. It only narrows a local run: CI runs every test on every pull request. Its rules live in `scripts/check-changed.sh` (pinned by `.harness-hash`).
+
 ## Beads (bd) Issue Tracking
 
 This project uses [beads](https://github.com/gastownhall/beads) for AI-friendly task tracking.

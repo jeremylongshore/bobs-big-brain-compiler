@@ -2,6 +2,16 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
+## Essential commands
+
+```bash
+pnpm check:changed          # before every push: runs the tests your change touches, or every test when unsure
+pnpm check:changed --print  # show what it would run and why; runs nothing
+pnpm build && pnpm test     # every package's tests plus the integration suite
+```
+
+`check:changed` also runs from the pre-push hook on branch pushes, and is instant when the same tree already passed. It only narrows a local run: CI runs every test on every pull request. Its rules live in `scripts/check-changed.sh` (pinned by `.harness-hash`).
+
 ## Project Overview
 
 **bobs-big-brain-compiler** (public product name: **Bob's Big Brain Compiler**) — Local-first knowledge operating system that ingests raw corpus, compiles semantic knowledge, creates episodic task workspaces, generates durable artifacts, and improves both machine reasoning and human understanding over time.
