@@ -93,3 +93,6 @@ workspace/audit/
 packages/cli/intentional-cognition-os-*.tgz
 packages/cli/README.md
 packages/cli/LICENSE
+
+# lychee link-checker cache from local docs-quality runs
+.lycheecache

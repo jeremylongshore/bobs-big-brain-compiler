@@ -99,6 +99,15 @@ test('a script runs the shell test beside it', () => {
   ]);
 });
 
+test('a script also runs the Python tests in its directory', () => {
+  const expected = [
+    "python3 -m unittest discover -s scripts/distiller -p 'test_*.py'",
+    'bash scripts/distiller/test-notification-routing.sh',
+  ];
+  assert.deepEqual(select('scripts/distiller/teamkb-compile-daily.sh').tests, expected);
+  assert.deepEqual(select('scripts/distiller/test_nightly_compile.py').tests, expected);
+});
+
 test('a script with no test beside it runs the full suite', () => {
   const s = select('scripts/verify-npm-pack.sh');
   assert.equal(s.verdict, 'full');
