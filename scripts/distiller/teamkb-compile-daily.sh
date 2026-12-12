@@ -10,7 +10,8 @@
 # Scheduled ~03:30 via crontab, BEFORE the 04:30 teamkb-backup.timer, so the night's
 # new memories land in that night's backup.
 #
-# Agent: TEAMKB_AGENT=minimax|grok|claude (default: minimax — l13.9 provider swap).
+# Agent: TEAMKB_AGENT=minimax|grok|claude. Required, no default: it decides which
+# model provider receives the day's material and what the run costs.
 #   minimax → the claude CLI pointed at MiniMax's Anthropic-compatible endpoint
 #             (ANTHROPIC_BASE_URL=https://api.minimax.io/anthropic, model MiniMax-M3,
 #             x-api-key auth = MINIMAX_API_KEY). This is an OFFLINE compile-time role:
@@ -56,8 +57,8 @@ SCRATCH="${TEAMKB_COMPILE_SCRATCH:-/tmp/teamkb-compile}"
 LOG_DIR="${TEAMKB_COMPILE_LOG_DIR:-$HOME/.local/state/teamkb-compile-daily}"
 ALERT_FLOOR_LIB="${TEAMKB_ALERT_FLOOR:-$HOME/bin/lib/alert-floor.sh}"
 
-# Agent: minimax (default) | grok | claude. See header.
-TEAMKB_AGENT="${TEAMKB_AGENT:-minimax}"
+# Agent: minimax | grok | claude, required. See header.
+TEAMKB_AGENT="${TEAMKB_AGENT:-}"
 TEAMKB_MAX_TURNS="${TEAMKB_MAX_TURNS:-120}"
 GROK_BIN="${GROK_BIN:-$(command -v grok 2>/dev/null || true)}"
 CLAUDE_BIN="${CLAUDE_BIN:-$(command -v claude 2>/dev/null || true)}"
@@ -436,8 +437,8 @@ fi
 # shared checkout, which follows whatever branch a session has out (intent-os spine-c67.10: the
 # shared checkout once enforced a ruleset without the fine-grained GitHub token rule).
 #
-# Which capture policy runs (TEAMKB_CAPTURE_POLICY):
-#   intent-os (default)  the intent-os disclosure-policy install below
+# Which capture policy runs (TEAMKB_CAPTURE_POLICY, required — there is no default):
+#   intent-os            the intent-os disclosure-policy install below
 #   bundled              the conservative gate shipped beside this script:
 #                        default-capture-gate.sh, checked first by
 #                        default-capture-preflight.sh
@@ -445,8 +446,12 @@ fi
 # own policy. There is no automatic fallback: a missing policy stops the run, so
 # losing the intent-os install never silently downgrades to the bundled gate.
 INTENT_OS_POLICY_DIR="$HOME/.local/lib/intentsolutions/intent-os-main/ops/disclosure-policy/live"
-CAPTURE_POLICY="${TEAMKB_CAPTURE_POLICY:-intent-os}"
+CAPTURE_POLICY="${TEAMKB_CAPTURE_POLICY:-}"
 case "$CAPTURE_POLICY" in
+  "")
+    log "FATAL: TEAMKB_CAPTURE_POLICY is not set. Choose bundled (the gate shipped beside this script) or intent-os (the intent-os disclosure-policy install). There is no default."
+    exit 78
+    ;;
   intent-os)
     C8_LIVE_PREFLIGHT="${TEAMKB_C8_PREFLIGHT:-$INTENT_OS_POLICY_DIR/preflight.sh}"
     C8_GATE="${TEAMKB_C8_GATE:-$INTENT_OS_POLICY_DIR/brain-ingest-gate.sh}"
@@ -520,6 +525,10 @@ then
 fi
 
 # ── Resolve agent before dry-run / invoke ────────────────────────────────────
+if [ -z "$TEAMKB_AGENT" ]; then
+  log "FATAL: TEAMKB_AGENT is not set. Choose minimax, claude or grok: it decides which model provider receives the day's material and what the run costs. There is no default."
+  exit 78
+fi
 if ! resolve_agent; then
   log "FATAL: cannot resolve agent"; exit 1
 fi

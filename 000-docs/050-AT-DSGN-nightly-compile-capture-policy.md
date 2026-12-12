@@ -14,15 +14,17 @@ repository could not run the nightly compile at all.
 
 | `TEAMKB_CAPTURE_POLICY` | Preflight                                                                             | Gate                                                |
 | ----------------------- | ------------------------------------------------------------------------------------- | --------------------------------------------------- |
-| unset or `intent-os`    | `~/.local/lib/intentsolutions/intent-os-main/ops/disclosure-policy/live/preflight.sh` | `…/brain-ingest-gate.sh` beside it                  |
+| `intent-os`             | `~/.local/lib/intentsolutions/intent-os-main/ops/disclosure-policy/live/preflight.sh` | `…/brain-ingest-gate.sh` beside it                  |
 | `bundled`               | `default-capture-preflight.sh` beside the compile script                              | `default-capture-gate.sh` beside the compile script |
+| unset                   | the run stops (exit 78)                                                               | —                                                   |
 | anything else           | the run stops (exit 2)                                                                | —                                                   |
 
 `TEAMKB_C8_PREFLIGHT` and `TEAMKB_C8_GATE` still override either file with an
 operator's own policy, under either setting.
 
-**There is no automatic fallback.** If the intent-os install is missing and the
-operator has not chosen `bundled`, the run stops. Losing the stricter policy on
+**There is no default and no automatic fallback.** The operator chooses the
+policy; an unset `TEAMKB_CAPTURE_POLICY` stops the run before anything else is
+read. If `intent-os` is chosen and its install is missing, the run stops. Losing the stricter policy on
 a machine that has it must never quietly switch that machine to the smaller
 gate.
 
@@ -100,6 +102,12 @@ The wrapper resolves it before any agent starts, the same way the capture proxy
 and the verifier do, and stops with exit 78 when one is not set. An unset
 variable would otherwise reach the brain as literal text, for example as a
 tenant named `${TEAMKB_TENANT_ID}`.
+
+`TEAMKB_AGENT` (`minimax`, `claude` or `grok`) has no default: the run stops
+with exit 78 until it is set, because it decides which model provider receives
+the day's material and what the run costs. `minimax` needs `MINIMAX_API_KEY`
+(or the SOPS file named by `MINIMAX_SOPS_FILE`) and the Claude CLI; `claude`
+uses the Claude CLI's own sign-in.
 
 Two behaviours changed with them: a missing `flock` now stops the run (exit 69)
 instead of compiling without the lock, and the review's Claude branch runs the
