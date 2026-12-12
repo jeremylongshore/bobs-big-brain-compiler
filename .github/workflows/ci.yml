@@ -132,6 +132,9 @@ jobs:
       - name: Build
         run: pnpm build
 
+      - name: Changed-test selection rules (check-changed)
+        run: node --test scripts/check-changed.node-test.mjs
+
       - name: Test
         run: pnpm test
 
