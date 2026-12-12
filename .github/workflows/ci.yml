@@ -292,7 +292,7 @@ jobs:
         run: bash scripts/distiller/test-notification-routing.sh
 
       - name: Shellcheck notification seam
-        run: shellcheck --severity=error scripts/distiller/notify-routing.sh scripts/distiller/test-notification-routing.sh scripts/distiller/teamkb-compile-daily.sh
+        run: shellcheck --severity=error scripts/distiller/notify-routing.sh scripts/distiller/test-notification-routing.sh scripts/distiller/teamkb-compile-daily.sh scripts/distiller/default-capture-gate.sh scripts/distiller/default-capture-preflight.sh
 
       - name: Verify ICO maintenance mount-clone refresh
         run: bash scripts/operations/test-ico-maintain-daily.sh

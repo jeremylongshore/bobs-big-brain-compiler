@@ -1,5 +1,5 @@
 32eaec5c0912f7036b19745b28e4657d07d075749e6fd2c929cf6173a046a3a5  .dependency-cruiser.cjs
-c39dee7472f4ed9664481ea0a1e50fefb8f4f832516aef2b8b0947840f2eeefd  .github/workflows/ci.yml
+4c4f7f7d34352e834a00eca858c89f17ea68a22a464fe7cbd8dfb389c7376500  .github/workflows/ci.yml
 88245c0c751d80fc62daecf1e5c1c34d764ecdb7505fd2f288451bfe52d0a701  .github/workflows/codeql.yml
 995a4e93480c308cc2bbb6175833c1ad2d29a6ef9967e985cce0a635fde4efa6  .github/workflows/docs-quality.yml
 a8ce4692ea2c27c63e55d9205cfa100f91af2d23cb4ac8cefbb9a38718e30f73  .github/workflows/golden-corpus.yml

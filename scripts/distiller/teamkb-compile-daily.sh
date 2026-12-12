@@ -422,9 +422,41 @@ fi
 # The C8 gate runs from a deployed copy of reviewed intent-os main (a detached worktree), never the
 # shared checkout, which follows whatever branch a session has out (intent-os spine-c67.10: the
 # shared checkout once enforced a ruleset without the fine-grained GitHub token rule).
-C8_LIVE_PREFLIGHT="${TEAMKB_C8_PREFLIGHT:-$HOME/.local/lib/intentsolutions/intent-os-main/ops/disclosure-policy/live/preflight.sh}"
+#
+# Which capture policy runs (TEAMKB_CAPTURE_POLICY):
+#   intent-os (default)  the intent-os disclosure-policy install below
+#   bundled              the conservative gate shipped beside this script:
+#                        default-capture-gate.sh, checked first by
+#                        default-capture-preflight.sh
+# TEAMKB_C8_PREFLIGHT / TEAMKB_C8_GATE override either file with an operator's
+# own policy. There is no automatic fallback: a missing policy stops the run, so
+# losing the intent-os install never silently downgrades to the bundled gate.
+INTENT_OS_POLICY_DIR="$HOME/.local/lib/intentsolutions/intent-os-main/ops/disclosure-policy/live"
+CAPTURE_POLICY="${TEAMKB_CAPTURE_POLICY:-intent-os}"
+case "$CAPTURE_POLICY" in
+  intent-os)
+    C8_LIVE_PREFLIGHT="${TEAMKB_C8_PREFLIGHT:-$INTENT_OS_POLICY_DIR/preflight.sh}"
+    C8_GATE="${TEAMKB_C8_GATE:-$INTENT_OS_POLICY_DIR/brain-ingest-gate.sh}"
+    ;;
+  bundled)
+    C8_LIVE_PREFLIGHT="${TEAMKB_C8_PREFLIGHT:-$SCRIPT_DIR/default-capture-preflight.sh}"
+    C8_GATE="${TEAMKB_C8_GATE:-$SCRIPT_DIR/default-capture-gate.sh}"
+    ;;
+  *)
+    log "FATAL: TEAMKB_CAPTURE_POLICY must be intent-os or bundled (got '$CAPTURE_POLICY')"
+    exit 2
+    ;;
+esac
+log "capture policy: $CAPTURE_POLICY"
 if [ -f "$C8_LIVE_PREFLIGHT" ]; then
-  if ! bash "$C8_LIVE_PREFLIGHT" >> "$LOG" 2>&1; then
+  # The bundled preflight is told which gate the run will use, so it tests that
+  # gate and not merely its sibling file.
+  if [ "$CAPTURE_POLICY" = bundled ]; then
+    preflight_ok() { TEAMKB_C8_GATE="$C8_GATE" bash "$C8_LIVE_PREFLIGHT"; }
+  else
+    preflight_ok() { bash "$C8_LIVE_PREFLIGHT"; }
+  fi
+  if ! preflight_ok >> "$LOG" 2>&1; then
     log "FATAL: C8-live preflight failed — aborting compile (brain-ingest must not run without C8)"
     exit 2
   fi
@@ -440,7 +472,6 @@ if [ ! -f "$MCP_CONFIG" ]; then
 fi
 
 NATIVE_MCP_CONFIG="$MCP_CONFIG"
-C8_GATE="${TEAMKB_C8_GATE:-$HOME/.local/lib/intentsolutions/intent-os-main/ops/disclosure-policy/live/brain-ingest-gate.sh}"
 MCP_CONFIG="$LOG_DIR/c8-mcp-${TARGET}.json"
 if ! python3 - "$MCP_CONFIG" "$SCRIPT_DIR/c8-mcp.py" "$NATIVE_MCP_CONFIG" "$C8_GATE" "$LOG_DIR/c8-${TARGET}.jsonl" <<'PY_C8'
 import json
