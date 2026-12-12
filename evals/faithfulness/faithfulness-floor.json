@@ -1,7 +1,8 @@
 {
-  "_comment": "Committed compile-faithfulness floor (bead intentional-cognition-os-l13.10). MEASURED, never invented: seeded from the first real run of nightly-compile-faithfulness.eval.yaml against the live brain (~/.teamkb/brain). scripts/eval/bbb-compile-faithfulness.sh alerts (exit 1 → Slack #cron-failures) when a weekly run's mean groundedness falls BELOW this floor; raising it requires a new measured run. Details of the seeding run: grounded=97% over 10/10 scored (N=10, seed 1, wiki_subdirs=[sources]) · judge=MiniMax-M3 (Anthropic-compatible wire) · 23312 judge tokens (~$0.1307).",
-  "floor": 0.9714285714285713,
-  "measured_at": "2026-07-20T21:19:15Z",
+  "_comment": "Committed compile-faithfulness floor. MEASURED, never invented. scripts/eval/bbb-compile-faithfulness.sh exits 1 (the ~/bin caller pages Buzz sys-automation) when a weekly run's mean groundedness falls BELOW this floor. Re-derived 2026-12-12 when sample_size went 10 -> 30 (bead bd_000-projects-gy905.16): three N=30 runs (seed 1, wiki_subdirs=[sources], judge MiniMax-M3) scored 0.9652 / 0.9630 / 0.9603, grand mean 0.9628; floor = grand mean minus 2 standard errors of the 30-page mean (page sd 0.0698, SE 0.0127). Full derivation: evidence/2026-12-12-sample-30-floor-rederivation.md. The July floor 0.9714 came from one N=10 run over a smaller page population (evidence/2026-07-20-first-measured-run.md). Changing the floor requires new measured runs and a written rationale.",
+  "floor": 0.9373,
+  "measured_at": "2026-12-12T04:27:08Z",
   "judge_model": "MiniMax-M3",
+  "sample_size": 30,
   "spec": "evals/faithfulness/nightly-compile-faithfulness.eval.yaml"
 }

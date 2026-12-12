@@ -10,7 +10,7 @@
 #
 # WHAT IT DOES
 # Runs the sampled compile-faithfulness (groundedness) eval —
-# evals/faithfulness/nightly-compile-faithfulness.eval.yaml (sample 10, seed 1,
+# evals/faithfulness/nightly-compile-faithfulness.eval.yaml (sample 30, seed 1,
 # threshold 0.8) — via the REAL `ico eval run` CLI against the live brain
 # workspace (~/.teamkb/brain), then compares the mean groundedness score
 # against the COMMITTED floor (evals/faithfulness/faithfulness-floor.json —

@@ -28,7 +28,7 @@ description: |
 type: faithfulness
 # FIXED per-run sample size — N pages, NOT a percentage. Bounds judge cost so
 # it stays predictable and comparable to the compile cost.
-sample_size: 10
+sample_size: 30
 # Restrict to single-/cross-source summary pages (the compile passes with
 # traceable provenance). Omit to score every traceable page.
 wiki_subdirs:
