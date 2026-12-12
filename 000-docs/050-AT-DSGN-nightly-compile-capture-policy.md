@@ -77,3 +77,22 @@ revision with these files is installed.
 - a pass-everything gate named under `bundled` fails the preflight;
 - the bundled gate meets the `c8-mcp.py` contract, refuses each credential
   shape, passes four look-alike harmless texts, and fails closed on bad input.
+
+## Other settings that used to name the original server
+
+Added 2026-12-12 so the nightly runs on a server that is not ours. Each default
+is either a standard Claude Code path or "off"; the original server sets its
+own values in its crontab.
+
+| Setting                   | Default                                         | What it does                                                                                                                                                                   |
+| ------------------------- | ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `TEAMKB_SKILL_DIR`        | `~/.claude/skills/teamkb-compile`               | Where the compile skill, its MCP config and `decisions.jsonl` live (also read by `nightly-entry.py`).                                                                          |
+| `TEAMKB_REVIEW_SKILL_DIR` | `~/.claude/skills/teamkb-review`                | Where the inbox-review skill and its MCP config live.                                                                                                                          |
+| `TEAMKB_EMAIL_TO`         | unset: no email                                 | Recipient of the digest and of the early-abort mail. The digest always stays in the scratch directory.                                                                         |
+| `TEAMKB_EMAIL_SCRIPT`     | `~/.claude/skills/email/scripts/send-email.cjs` | Any Node script taking `--to`, `--subject`, `--body`.                                                                                                                          |
+| `TEAMKB_REVIEW_API_URL`   | unset: review skipped                           | The team brain API the inbox review talks to. Not `TEAMKB_API_URL`: in this script's environment that name would also put the compile agent's brain connection into team mode. |
+| `BBB_REINDEX_HEAL_BIN`    | `~/bin/bbb-reindex-heal.sh`                     | The post-compile retrieval check. Set explicitly: it must exist or the run fails. Left unset: run when installed, otherwise skipped with a line in the digest.                 |
+
+Two behaviours changed with them: a missing `flock` now stops the run (exit 69)
+instead of compiling without the lock, and the review's Claude branch runs the
+configured binary (`CLAUDE_BIN`) rather than whatever `claude` is first on PATH.

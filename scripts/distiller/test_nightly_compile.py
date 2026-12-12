@@ -64,8 +64,9 @@ python3 -c 'import hashlib,json,sys; row=json.loads(sys.stdin.readline()); open(
 """)
         self.agent = self.root / "agent"
         self.agent.write_text('''#!/usr/bin/env python3
-import datetime,json,os,pathlib
+import datetime,json,os,pathlib,sys
 p=pathlib.Path(os.environ["HOME"])
+with (p/"agent-argv").open("a") as f:f.write(json.dumps(sys.argv[1:])+"\\n")
 (p/"agent-ran").write_text(json.dumps({k:os.environ.get(k) for k in ("ANTHROPIC_BASE_URL","ANTHROPIC_API_KEY","CLAUDE_CODE_OAUTH_TOKEN")}))
 if os.environ.get("FIXTURE_OUTCOME")=="success":
  record=json.loads(os.environ["FIXTURE_RECORD"])
@@ -370,6 +371,86 @@ if os.environ.get("FIXTURE_OUTCOME")=="success":
         result = self.run_wrapper()
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("post-compile reindex gate missing or not executable", result.stdout)
+
+    def test_absent_default_reindex_gate_is_skipped_with_a_warning(self):
+        # A server without the Registrar wrapper can compile; the digest says so.
+        self.env["FIXTURE_OUTCOME"] = "success"
+        del self.env["BBB_REINDEX_HEAL_BIN"]
+        result = self.run_wrapper()
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertIn("post-compile retrieval outcome gate not installed", result.stdout)
+        self.assertFalse((self.root / "heal-ran").exists())
+
+    def test_installed_default_reindex_gate_still_gates(self):
+        self.env["FIXTURE_OUTCOME"] = "success"
+        del self.env["BBB_REINDEX_HEAL_BIN"]
+        (self.root / "bin").mkdir()
+        default = self.root / "bin/bbb-reindex-heal.sh"
+        default.write_text("#!/bin/sh\nexit 3\n")
+        default.chmod(0o755)
+        result = self.run_wrapper()
+        self.assertNotEqual(result.returncode, 0, result.stdout)
+        self.assertIn("post-compile reindex/self-heal gate", result.stdout)
+
+    def fake_mailer(self):
+        script = self.root / "send.cjs"
+        script.write_text("require('fs').appendFileSync(process.env.HOME + '/mail', "
+                          "JSON.stringify(process.argv.slice(2)) + '\\n')\n")
+        self.env["TEAMKB_EMAIL_SCRIPT"] = str(script)
+        return self.root / "mail"
+
+    def test_email_is_off_unless_a_recipient_is_set(self):
+        mail = self.fake_mailer()
+        self.env["FIXTURE_OUTCOME"] = "success"
+        result = self.run_wrapper()
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertIn("email: off (TEAMKB_EMAIL_TO not set)", result.stdout)
+        self.assertFalse(mail.exists())
+
+    def test_email_goes_to_the_configured_recipient(self):
+        mail = self.fake_mailer()
+        self.env.update(FIXTURE_OUTCOME="success", TEAMKB_EMAIL_TO="ops@example.test")
+        result = self.run_wrapper()
+        self.assertEqual(result.returncode, 0, result.stdout)
+        sent = [json.loads(line) for line in mail.read_text().splitlines()]
+        self.assertEqual(len(sent), 1)
+        self.assertEqual(sent[0][:2], ["--to", "ops@example.test"])
+
+    def test_review_is_skipped_without_a_team_brain_url(self):
+        self.env.update(FIXTURE_OUTCOME="success", TEAMKB_REVIEW_AGENT_TOKEN="fixture-review-token")
+        result = self.run_wrapper()
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertIn("inbox review SKIPPED — TEAMKB_REVIEW_API_URL is not set", result.stdout)
+        calls = (self.root / "agent-argv").read_text()
+        self.assertNotIn("/teamkb-review", calls)
+
+    def test_claude_review_runs_the_configured_binary(self):
+        # A bare `claude` first on PATH must never be what runs the review.
+        bare = self.root / ".local/bin/claude"
+        bare.parent.mkdir(parents=True)
+        bare.write_text("#!/bin/sh\necho bare >> \"$HOME/bare-claude-ran\"\n")
+        bare.chmod(0o755)
+        config = self.root / ".claude/skills/teamkb-review/scripts/review-mcp-config.json"
+        config.parent.mkdir(parents=True)
+        config.write_text("{}")
+        self.env.update(FIXTURE_OUTCOME="success", TEAMKB_AGENT="claude",
+                        TEAMKB_REVIEW_API_URL="http://127.0.0.1:9",
+                        TEAMKB_REVIEW_AGENT_TOKEN="fixture-review-token")
+        result = self.run_wrapper()
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertFalse((self.root / "bare-claude-ran").exists(), result.stdout)
+        calls = [json.loads(line) for line in (self.root / "agent-argv").read_text().splitlines()]
+        self.assertTrue(any(c[:2] == ["-p", "/teamkb-review "] for c in calls), calls)
+
+    def test_success_alert_mentions_graduation_only_when_it_happened(self):
+        lib = self.root / "alert-floor.sh"
+        lib.write_text('af_dispatch() { printf "%s|%s\\n" "$4" "$2" >> "$HOME/alerts"; }\n')
+        self.env.update(FIXTURE_OUTCOME="success", TEAMKB_ALERT_FLOOR=str(lib))
+        result = self.run_wrapper()
+        self.assertEqual(result.returncode, 0, result.stdout)
+        alerts = (self.root / "alerts").read_text()
+        self.assertIn("completed for 2026-09-08 in auto mode.", alerts)
+        self.assertNotIn("graduated", alerts)
 
     def test_expired_oauth_is_not_passed_to_configured_minimax(self):
         self.run_wrapper()

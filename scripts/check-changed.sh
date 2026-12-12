@@ -94,7 +94,9 @@ fi
 declare -A changed_pkgs=()
 declare -A script_tests=()
 
-# The shell test that covers a changed script, or nothing when there is none.
+# The tests that cover a changed script, or nothing when there are none: the
+# shell tests beside it, plus "py:<dir>" when Python tests (test_*.py) sit in
+# the same directory, run as one unittest discovery of that directory.
 test_beside() {
   local f="$1" dir base
   dir="$(dirname "$f")"
@@ -108,6 +110,14 @@ test_beside() {
     return 0
   fi
   compgen -G "$dir/test-*.sh" || true
+  if compgen -G "$dir/test_*.py" >/dev/null; then printf 'py:%s\n' "$dir"; fi
+}
+# How one selected script test is run, for printing and for running.
+test_command() {
+  case "$1" in
+    py:*) printf "python3 -m unittest discover -s %s -p 'test_*.py'" "${1#py:}" ;;
+    *) printf 'bash %s' "$1" ;;
+  esac
 }
 considered=0
 for f in "${files[@]}"; do
@@ -195,7 +205,7 @@ case "$verdict" in
       say "tests: pnpm ${filters[*]} test"
       say "tests: ${INTEGRATION_CMD[*]}"
     fi
-    for t in "${tests_to_run[@]}"; do say "tests: bash $t"; done
+    for t in "${tests_to_run[@]}"; do say "tests: $(test_command "$t")"; done
     ;;
   none) say "reason: $detail" ;;
 esac
@@ -213,7 +223,10 @@ run_selected() {
   fi
   local t
   for t in "${tests_to_run[@]}"; do
-    bash "$t" || return $?
+    case "$t" in
+      py:*) python3 -m unittest discover -s "${t#py:}" -p 'test_*.py' || return $? ;;
+      *) bash "$t" || return $? ;;
+    esac
   done
 }
 

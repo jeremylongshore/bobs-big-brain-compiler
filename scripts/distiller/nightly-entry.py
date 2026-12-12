@@ -201,7 +201,8 @@ def main():
     mode = os.environ.get("TEAMKB_COMPILE_MODE", mode_file.read_text().strip() if mode_file.exists() else "digest")
     if mode not in ("auto", "digest"):
         raise ValueError("invalid compile mode")
-    decisions = Path.home() / ".claude/skills/teamkb-compile/methodology/decisions.jsonl"
+    skill_dir = os.environ.get("TEAMKB_SKILL_DIR") or str(Path.home() / ".claude/skills/teamkb-compile")
+    decisions = Path(skill_dir) / "methodology/decisions.jsonl"
     pending_file = root / "pending-dates.json"
     limit = int(os.environ.get("TEAMKB_COMPILE_MAX_DATES", "3"))
     if not 1 <= limit <= 7:

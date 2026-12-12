@@ -228,5 +228,9 @@ describe('promotion — filesystem-backed rule gate', () => {
       ),
       { numRuns: 30 },
     );
-  });
+    // Each of the 30 runs builds a workspace and a migrated database: about 3 s
+    // alone, but over the 10 s default inside the full parallel suite on a busy
+    // runner (timed out in hosted CI on 2026-12-12). Only the time limit is
+    // raised; the runs and assertions are unchanged.
+  }, 30_000);
 });
