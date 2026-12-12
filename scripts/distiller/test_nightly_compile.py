@@ -507,6 +507,44 @@ if os.environ.get("FIXTURE_OUTCOME")=="success":
         self.assertEqual(result.returncode, 2, result.stdout)
         self.assertFalse((self.root / "agent-ran").exists())
 
+    def _config_with_settings(self):
+        self.config.write_text(json.dumps({"mcpServers": {"governed-brain": {
+            "command": "python3", "args": ["${FIXTURE_NATIVE}"],
+            "env": {"TEAMKB_TENANT_ID": "${TEAMKB_TENANT_ID}"}}}}))
+        self.env.update(FIXTURE_NATIVE=str(self.native))
+
+    def test_unset_tenant_in_the_mcp_config_stops_the_run_before_the_agent(self):
+        self._config_with_settings()
+        self.env.pop("TEAMKB_TENANT_ID", None)
+        result = self.run_wrapper()
+        self.assertEqual(result.returncode, 78, result.stdout)
+        self.assertFalse((self.root / "agent-ran").exists())
+        logs = "".join(p.read_text() for p in (self.root / ".local/state/teamkb-compile-daily").glob("*.log"))
+        self.assertIn("uses TEAMKB_TENANT_ID, which is not set", logs)
+
+    def test_mcp_config_settings_resolve_from_the_environment(self):
+        self._config_with_settings()
+        self.env.update(TEAMKB_TENANT_ID="acme", FIXTURE_OUTCOME="success")
+        result = self.run_wrapper()
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertTrue((self.root / "agent-ran").exists())
+
+    def test_native_config_expands_set_values_and_refuses_unset_ones(self):
+        module = guard
+        self._config_with_settings()
+        os.environ["FIXTURE_NATIVE"] = "/opt/brain.cjs"
+        os.environ["TEAMKB_TENANT_ID"] = "acme"
+        try:
+            command, env = module.native_config(self.config)
+            self.assertEqual(command, ["python3", "/opt/brain.cjs"])
+            self.assertEqual(env["TEAMKB_TENANT_ID"], "acme")
+            del os.environ["TEAMKB_TENANT_ID"]
+            with self.assertRaisesRegex(ValueError, "TEAMKB_TENANT_ID"):
+                module.native_config(self.config)
+        finally:
+            os.environ.pop("FIXTURE_NATIVE", None)
+            os.environ.pop("TEAMKB_TENANT_ID", None)
+
     def test_missing_capture_gate_prevents_agent(self):
         self.gate.unlink()
         self.assertEqual(self.run_wrapper().returncode, 2)

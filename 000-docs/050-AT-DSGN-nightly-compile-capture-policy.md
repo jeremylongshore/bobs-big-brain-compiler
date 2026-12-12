@@ -94,6 +94,13 @@ own values in its crontab.
 | `BBB_REINDEX_HEAL_BIN`    | `~/bin/bbb-reindex-heal.sh`                     | The post-compile retrieval check. Set explicitly: it must exist or the run fails. Left unset: run when installed, otherwise skipped with a line in the digest.                   |
 | `TEAMKB_ALERT_CMD`        | unset: the alert floor if installed, else none  | Status and early-abort alerts go to this command as `<info\|high\|critical> <topic> <text>` (umbrella `000-docs/042`); exit 0 means accepted. When set, the floor is not loaded. |
 
+The brain MCP config the compile skill ships may name settings as `$NAME` or
+`${NAME}` (for example `${TEAMKB_TENANT_ID}` and `${TEAMKB_PLUGIN_RUNTIME}`).
+The wrapper resolves it before any agent starts, the same way the capture proxy
+and the verifier do, and stops with exit 78 when one is not set. An unset
+variable would otherwise reach the brain as literal text, for example as a
+tenant named `${TEAMKB_TENANT_ID}`.
+
 Two behaviours changed with them: a missing `flock` now stops the run (exit 69)
 instead of compiling without the lock, and the review's Claude branch runs the
 configured binary (`CLAUDE_BIN`) rather than whatever `claude` is first on PATH.
