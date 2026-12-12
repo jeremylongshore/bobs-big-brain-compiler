@@ -45,11 +45,13 @@ export PATH="${HOME}/.local/bin:${HOME}/.bun/bin:${HOME}/bin:/usr/local/bin:/usr
 
 # ── Config ───────────────────────────────────────────────────────────────────
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-SKILL_DIR=$HOME/.claude/skills/teamkb-compile
+SKILL_DIR="${TEAMKB_SKILL_DIR:-$HOME/.claude/skills/teamkb-compile}"
 MCP_CONFIG="$SKILL_DIR/scripts/brain-mcp-config.json"
 DECISIONS="$SKILL_DIR/methodology/decisions.jsonl"
-EMAIL_SCRIPT=$HOME/.claude/skills/email/scripts/send-email.cjs
-EMAIL_TO=jeremy@intentsolutions.io
+# Email is off unless TEAMKB_EMAIL_TO names a recipient. TEAMKB_EMAIL_SCRIPT is
+# any Node script taking --to, --subject and --body.
+EMAIL_SCRIPT="${TEAMKB_EMAIL_SCRIPT:-$HOME/.claude/skills/email/scripts/send-email.cjs}"
+EMAIL_TO="${TEAMKB_EMAIL_TO:-}"
 SCRATCH="${TEAMKB_COMPILE_SCRATCH:-/tmp/teamkb-compile}"
 LOG_DIR="${TEAMKB_COMPILE_LOG_DIR:-$HOME/.local/state/teamkb-compile-daily}"
 ALERT_FLOOR_LIB="${TEAMKB_ALERT_FLOOR:-$HOME/bin/lib/alert-floor.sh}"
@@ -79,10 +81,13 @@ KB_EXPORT_DIR="${KB_EXPORT_DIR:-$HOME/.teamkb/kb-export}"
 # `digest` → --dry-run (print verdicts only). So the ONE self-graduation gates
 # both — the review never writes until the compile is already trusted to. Skipped
 # cleanly unless the dedicated teamkb-review-agent admin token is provisioned.
-REVIEW_SKILL_DIR=$HOME/.claude/skills/teamkb-review
+REVIEW_SKILL_DIR="${TEAMKB_REVIEW_SKILL_DIR:-$HOME/.claude/skills/teamkb-review}"
 REVIEW_MCP_CONFIG="$REVIEW_SKILL_DIR/scripts/review-mcp-config.json"
 REVIEW_TOKEN_FILE="${TEAMKB_REVIEW_TOKEN_FILE:-$HOME/.teamkb/.review-agent-token}"
-REVIEW_API_URL="${TEAMKB_API_URL:-http://100.109.119.103:3847}"
+# The team brain API the review talks to. Unset = no review. Deliberately not
+# TEAMKB_API_URL: that name, set in this script's environment, would also put the
+# compile agent's brain connection into team mode.
+REVIEW_API_URL="${TEAMKB_REVIEW_API_URL:-}"
 REVIEW_TIMEOUT_SECS="${TEAMKB_REVIEW_TIMEOUT:-900}" # 15 min ceiling for the review pass
 
 TIMEOUT_SECS="${TEAMKB_COMPILE_TIMEOUT:-1800}" # 30 min hard ceiling
@@ -183,6 +188,12 @@ record_review_metrics() {
 run_inbox_review() {
   local tok="" review_started_ns
   review_started_ns="$(python3 "$SCRIPT_DIR/review-metrics.py" clock 2>/dev/null)"
+  if [ -z "$REVIEW_API_URL" ]; then
+    log "inbox review SKIPPED — TEAMKB_REVIEW_API_URL is not set (no team brain to review)"
+    REVIEW_SUMMARY="Inbox review: skipped (no team brain configured: TEAMKB_REVIEW_API_URL unset)."
+    record_review_metrics --outcome skipped --reason no_api_url
+    return 0
+  fi
   if [ -n "${TEAMKB_REVIEW_AGENT_TOKEN:-}" ]; then
     tok="$TEAMKB_REVIEW_AGENT_TOKEN"
   elif [ -r "$REVIEW_TOKEN_FILE" ]; then
@@ -249,8 +260,8 @@ run_inbox_review() {
       fi
       ;;
     claude|*)
-      review_cmd="claude -p '/teamkb-review $review_flag' --mcp-config '$REVIEW_MCP_CONFIG' --strict-mcp-config --dangerously-skip-permissions"
-      log "Invoking: claude -p /teamkb-review ${review_flag:-（live）} (timeout ${REVIEW_TIMEOUT_SECS}s)"
+      review_cmd="'$AGENT_BIN' -p '/teamkb-review $review_flag' --mcp-config '$REVIEW_MCP_CONFIG' --strict-mcp-config --dangerously-skip-permissions"
+      log "Invoking: $AGENT_BIN -p /teamkb-review ${review_flag:-（live）} (timeout ${REVIEW_TIMEOUT_SECS}s)"
       if TEAMKB_API_URL="$REVIEW_API_URL" TEAMKB_REVIEW_AGENT_TOKEN="$tok" \
          /usr/bin/timeout --kill-after=10s "$REVIEW_TIMEOUT_SECS" script -e -q -a \
            -c "$review_cmd" \
@@ -338,7 +349,9 @@ if command -v flock >/dev/null 2>&1; then
   fi
   log "compile lock acquired ($LOCK) — brain .write.lock left free for brain_govern"
 else
-  log "WARN: flock not on PATH — proceeding WITHOUT the compile lock"
+  # Without the lock two runs could compile the same day into the brain at once.
+  log "FATAL: flock not on PATH — refusing to compile without the compile lock (install util-linux)"
+  exit 69
 fi
 
 # ── Mode: self-managing (digest-first, AUTO-GRADUATES — no human flip) ─────────
@@ -386,7 +399,7 @@ notify_unexpected_exit() {
     "teamkb-compile aborted early: ${TARGET}: early exit rc=${rc} — brain may not be updated. Check ${LOG}" \
     "TeamKB nightly compile aborted before its normal summary with exit code ${rc}; the brain may not be updated, so check the run log." \
     critical
-  if command -v node >/dev/null 2>&1 && [ -f "$EMAIL_SCRIPT" ]; then
+  if [ -n "$EMAIL_TO" ] && command -v node >/dev/null 2>&1 && [ -f "$EMAIL_SCRIPT" ]; then
     /usr/bin/timeout --kill-after=5s 90 node "$EMAIL_SCRIPT" --to "$EMAIL_TO" \
       --subject "🚨 teamkb-compile aborted early: ${TARGET} (rc=${rc})" \
       --body "$(printf 'teamkb-compile exited abnormally (rc=%s) BEFORE its normal summary.\nTarget: %s  Mode: %s\n\nLast 30 log lines:\n%s\n' \
@@ -601,8 +614,17 @@ fi
 # self-heals once; only its final known-positive canary result counts here.
 # It runs only after the governed outcome is verified, so a failed or unproven
 # compile is never masked by (or spent on) a reindex.
+# Optional only by default: an explicitly set BBB_REINDEX_HEAL_BIN is required
+# to exist; the default path is run when installed and skipped (with a warning
+# in the digest) when not, so a server without the Registrar wrapper can compile.
+HEAL_NOTE=""
 run_reindex_heal() {
   local heal_bin="${BBB_REINDEX_HEAL_BIN:-$HOME/bin/bbb-reindex-heal.sh}"
+  if [ -z "${BBB_REINDEX_HEAL_BIN:-}" ] && [ ! -e "$heal_bin" ]; then
+    log "WARN: post-compile retrieval outcome gate not installed ($heal_bin) — skipped; set BBB_REINDEX_HEAL_BIN to require it"
+    HEAL_NOTE="Retrieval check: skipped (bbb-reindex-heal.sh not installed); new memories are searchable after the next reindex."
+    return 0
+  fi
   if [ ! -x "$heal_bin" ]; then
     log "FATAL: post-compile reindex gate missing or not executable: $heal_bin"
     log "Install Registrar bin/bbb-reindex-heal.sh to ~/bin before enabling this compile path"
@@ -663,7 +685,8 @@ if [ -f "$DIGEST" ]; then
 Run: ${STATUS} · ${WALL}s · mode=${MODE} · agent=${AGENT_NAME} · full log: ${LOG}
 ${DISTILLER_EVAL_SUMMARY}
 ${REVIEW_SUMMARY}
-${GRAD_NOTE}${SOAK_NOTE}"
+${HEAL_NOTE:+${HEAL_NOTE}
+}${GRAD_NOTE}${SOAK_NOTE}"
   SUBJECT="${ESC_PREFIX}teamkb-compile ${TARGET} (${MODE}) — ${STATUS}"
 else
   BODY="teamkb-compile ${TARGET} (mode=${MODE}, agent=${AGENT_NAME}) — ${STATUS}
@@ -677,7 +700,11 @@ $(tail -50 "$LOG" 2>/dev/null)"
   SUBJECT="${ESC_PREFIX}teamkb-compile ${TARGET} (${MODE}) — ${STATUS}"
 fi
 
-if command -v node >/dev/null 2>&1 && [ -f "$EMAIL_SCRIPT" ]; then
+if [ -z "$EMAIL_TO" ]; then
+  log "email: off (TEAMKB_EMAIL_TO not set); the digest stays in $SCRATCH"
+elif ! command -v node >/dev/null 2>&1 || [ ! -f "$EMAIL_SCRIPT" ]; then
+  log "WARN: email to $EMAIL_TO not sent — node or $EMAIL_SCRIPT is missing"
+else
   /usr/bin/timeout --kill-after=5s 90 node "$EMAIL_SCRIPT" --to "$EMAIL_TO" --subject "$SUBJECT" --body "$BODY" >> "$LOG" 2>&1 \
     || log "Email send failed — see log"
 fi
@@ -687,10 +714,11 @@ fi
 # preservation, canonical Buzz aliases, and honest delivery accounting. The
 # wrapper supplies a readable deterministic fallback for every event.
 case "$STATUS" in
-  OK*) _t="teamkb-compile ${MODE} OK"; [ "$GRADUATED" -eq 1 ] && _t="teamkb-compile graduated to AUTO"
+  OK*) _t="teamkb-compile ${MODE} OK"; _g=""
+       [ "$GRADUATED" -eq 1 ] && { _t="teamkb-compile graduated to AUTO"; _g=" and graduated to auto-promote"; }
        notify_estate "sys-automation" \
          "${TARGET}: ${_t} — ${STATUS}${GRAD_NOTE:+ — ${GRAD_NOTE}}" \
-         "TeamKB nightly compile completed for ${TARGET} in ${MODE} mode${GRADUATED:+ and graduated to auto-promote}." \
+         "TeamKB nightly compile completed for ${TARGET} in ${MODE} mode${_g}." \
          info ;;
   *)   notify_estate "sys-automation" \
          "teamkb-compile failed: ${TARGET}: ${STATUS} (${CONSEC}-day streak). Log: $LOG" \

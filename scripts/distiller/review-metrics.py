@@ -131,7 +131,7 @@ def measurement(args):
         "mode": "live" if args.mode == "auto" else "dry_run",
         "outcome": args.outcome,
         "skip_reason": args.reason
-        if args.reason in {"no_token", "missing_config"}
+        if args.reason in {"no_token", "missing_config", "no_api_url"}
         else None,
         "exit_code": args.exit_code if attempted else None,
         "elapsed_ms": elapsed,
