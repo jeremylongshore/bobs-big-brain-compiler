@@ -1,5 +1,53 @@
 # Changelog
 
+## [1.24.0](https://github.com/jeremylongshore/bobs-big-brain-compiler/compare/v1.23.1...v1.24.0) (2026-12-12)
+
+
+### Features
+
+* **capture:** retain operator-bound source origins across deduplication ([#274](https://github.com/jeremylongshore/bobs-big-brain-compiler/issues/274)) ([b49133c](https://github.com/jeremylongshore/bobs-big-brain-compiler/commit/b49133c896b5c445a8c26313300a9152496691ae))
+* **compile:** record per-call model and prompt lineage in traces ([#255](https://github.com/jeremylongshore/bobs-big-brain-compiler/issues/255)) ([a4c4737](https://github.com/jeremylongshore/bobs-big-brain-compiler/commit/a4c4737e56c6f23d290b81e3ead7f0f96a139401))
+* **custody:** preserve complete compilation input lineage ([#269](https://github.com/jeremylongshore/bobs-big-brain-compiler/issues/269)) ([cbd3306](https://github.com/jeremylongshore/bobs-big-brain-compiler/commit/cbd3306d3678184e9083ac46476d05bbe3e9503d))
+* **dev:** add check:changed so a push runs the tests the change touches ([#288](https://github.com/jeremylongshore/bobs-big-brain-compiler/issues/288)) ([2fa3183](https://github.com/jeremylongshore/bobs-big-brain-compiler/commit/2fa3183f73d4335efbac5f4add4464abf412b737))
+* **distiller:** measure review attempts without leaking content ([#264](https://github.com/jeremylongshore/bobs-big-brain-compiler/issues/264)) ([33fd4af](https://github.com/jeremylongshore/bobs-big-brain-compiler/commit/33fd4aff4c27456cddb26c23ef4f27dbd93a4816))
+* **distiller:** ship a bundled capture gate the nightly compile can use without intent-os ([#291](https://github.com/jeremylongshore/bobs-big-brain-compiler/issues/291)) ([6bd1f54](https://github.com/jeremylongshore/bobs-big-brain-compiler/commit/6bd1f542cfe30096c6318ffc296afa746da97868))
+* **maintain:** add a receipted `ico maintain retire` for deliberately removed sources ([#239](https://github.com/jeremylongshore/bobs-big-brain-compiler/issues/239)) ([1c0328f](https://github.com/jeremylongshore/bobs-big-brain-compiler/commit/1c0328f1816733b7512140169e1ebe43bb048848))
+* **maintain:** add a receipted readmit command for validation-excluded sources ([#281](https://github.com/jeremylongshore/bobs-big-brain-compiler/issues/281)) ([40bb9a8](https://github.com/jeremylongshore/bobs-big-brain-compiler/commit/40bb9a882e9ae6c50254d12874a7be3ffcf3209d))
+* **maintain:** relocate mounts onto dedicated main clones without orphaning sources ([#242](https://github.com/jeremylongshore/bobs-big-brain-compiler/issues/242)) ([72665d6](https://github.com/jeremylongshore/bobs-big-brain-compiler/commit/72665d6aaf4c0dc81997a29cbfc9d3844e00bff4))
+* **nightly:** name the processes the orphan cleanup reaps ([#282](https://github.com/jeremylongshore/bobs-big-brain-compiler/issues/282)) ([a66ab3f](https://github.com/jeremylongshore/bobs-big-brain-compiler/commit/a66ab3f92df146f6922b2e24b7f519ced9557a28))
+
+
+### Bug Fixes
+
+* **api:** sanitize provider errors before retry decisions ([#250](https://github.com/jeremylongshore/bobs-big-brain-compiler/issues/250)) ([163a847](https://github.com/jeremylongshore/bobs-big-brain-compiler/commit/163a847b2bfdd498d067fd08f67e8eddfc161ffb))
+* **compile:** disambiguate wiki outputs by logical identity ([#256](https://github.com/jeremylongshore/bobs-big-brain-compiler/issues/256)) ([9dc7488](https://github.com/jeremylongshore/bobs-big-brain-compiler/commit/9dc74889fefa506b7cce2995b24cff1c8150a246))
+* **compiler:** accept YAML-quoted frontmatter scalars from the model instead of rejecting them ([#279](https://github.com/jeremylongshore/bobs-big-brain-compiler/issues/279)) ([281beb7](https://github.com/jeremylongshore/bobs-big-brain-compiler/commit/281beb7146e0976f080bb9101f3c0f9b3abcbcf7))
+* **compile:** retire superseded summaries on incremental re-register; report faithfulness per page ([#286](https://github.com/jeremylongshore/bobs-big-brain-compiler/issues/286)) ([401dc6b](https://github.com/jeremylongshore/bobs-big-brain-compiler/commit/401dc6bbdb2bbc766f05ea3d2a37821d1a77f985))
+* **compiler:** preserve explicitly configured batch token ceilings ([#254](https://github.com/jeremylongshore/bobs-big-brain-compiler/issues/254)) ([b7ad84b](https://github.com/jeremylongshore/bobs-big-brain-compiler/commit/b7ad84b8cdb1772434c52f7858ebc02e4da9116f))
+* **config:** keep workspace provider selection consistent through transport ([#253](https://github.com/jeremylongshore/bobs-big-brain-compiler/issues/253)) ([8c619a5](https://github.com/jeremylongshore/bobs-big-brain-compiler/commit/8c619a53f05feac258eca9a118d8f7e5c76c1920))
+* **dev:** keep CLI tests off the caller's repository and run the pre-push check for a HEAD push ([#289](https://github.com/jeremylongshore/bobs-big-brain-compiler/issues/289)) ([659442f](https://github.com/jeremylongshore/bobs-big-brain-compiler/commit/659442f171095cae7e4a0a54521971b5174a7862))
+* **distiller:** let the alert floor choose the channel for compile alerts ([#290](https://github.com/jeremylongshore/bobs-big-brain-compiler/issues/290)) ([25ab854](https://github.com/jeremylongshore/bobs-big-brain-compiler/commit/25ab8545ad2fde6d8cf429f37f7c229501ccabcc))
+* **distiller:** record per-attempt phase diagnostics directly ([#268](https://github.com/jeremylongshore/bobs-big-brain-compiler/issues/268)) ([b900bc6](https://github.com/jeremylongshore/bobs-big-brain-compiler/commit/b900bc6bcdad5a41dbedc108bc7d033eaa9aa98a))
+* **distiller:** require verified distinct nights for soak graduation ([#259](https://github.com/jeremylongshore/bobs-big-brain-compiler/issues/259)) ([c32bdab](https://github.com/jeremylongshore/bobs-big-brain-compiler/commit/c32bdab54a69e19288352b69c7394ffb35b1df09))
+* **distiller:** run groundedness evaluator through release symlinks ([#267](https://github.com/jeremylongshore/bobs-big-brain-compiler/issues/267)) ([8130854](https://github.com/jeremylongshore/bobs-big-brain-compiler/commit/8130854121df43cc624d3d033994b2dbf1227272))
+* **distiller:** stop writing liveness markers to the retired notify-lib directory ([#275](https://github.com/jeremylongshore/bobs-big-brain-compiler/issues/275)) ([bbcbbd4](https://github.com/jeremylongshore/bobs-big-brain-compiler/commit/bbcbbd4b5b81f9620673f94e04c707500011f003))
+* **eval:** fail the weekly faithfulness eval when its judge cannot run ([#285](https://github.com/jeremylongshore/bobs-big-brain-compiler/issues/285)) ([a949c19](https://github.com/jeremylongshore/bobs-big-brain-compiler/commit/a949c19f084cb6d77173b9dc667f2a3214c99909))
+* **evals:** judge 30 pages per faithfulness run and re-derive the floor from measured runs ([#287](https://github.com/jeremylongshore/bobs-big-brain-compiler/issues/287)) ([c29f27b](https://github.com/jeremylongshore/bobs-big-brain-compiler/commit/c29f27bc9e797b39f16ed408e3103b48092c9292))
+* **ingest:** bind library snapshots and remove HTML regex backtracking ([#271](https://github.com/jeremylongshore/bobs-big-brain-compiler/issues/271)) ([c3aabbe](https://github.com/jeremylongshore/bobs-big-brain-compiler/commit/c3aabbeaec6c71338f0b4af3b4d016cb702580f9))
+* **ingest:** defer PDF startup and preserve Result failures ([#246](https://github.com/jeremylongshore/bobs-big-brain-compiler/issues/246)) ([e69d86e](https://github.com/jeremylongshore/bobs-big-brain-compiler/commit/e69d86e0c071c7f05b9c43489d7f22d353096689))
+* **ingest:** persist the exact scanned source snapshot ([#270](https://github.com/jeremylongshore/bobs-big-brain-compiler/issues/270)) ([0efaee1](https://github.com/jeremylongshore/bobs-big-brain-compiler/commit/0efaee108771e8da56fc284b58a730caa2d09891))
+* **ingest:** screen decoded CLI sources before persistence ([#273](https://github.com/jeremylongshore/bobs-big-brain-compiler/issues/273)) ([018a912](https://github.com/jeremylongshore/bobs-big-brain-compiler/commit/018a912269115d0d70787759e5782a5a9c38a978))
+* **ingest:** screen library content before persistence ([#272](https://github.com/jeremylongshore/bobs-big-brain-compiler/issues/272)) ([64e5869](https://github.com/jeremylongshore/bobs-big-brain-compiler/commit/64e5869c60800bcd642ae93872c348a3abf4b482))
+* **kernel:** run write-lock critical sections only after flock holds the lock ([#244](https://github.com/jeremylongshore/bobs-big-brain-compiler/issues/244)) ([5d45bac](https://github.com/jeremylongshore/bobs-big-brain-compiler/commit/5d45bac1fe93a9a9f3bad375f189da6067e1be12))
+* **maintain:** retry a one-off provider timeout next run instead of failing the whole night ([#284](https://github.com/jeremylongshore/bobs-big-brain-compiler/issues/284)) ([91e64aa](https://github.com/jeremylongshore/bobs-big-brain-compiler/commit/91e64aaf2733c1e8f352676649925750296016f7))
+* **maintenance:** give MiniMax-M3 output headroom and report cut-off replies as OUTPUT_TRUNCATED ([#280](https://github.com/jeremylongshore/bobs-big-brain-compiler/issues/280)) ([10247ed](https://github.com/jeremylongshore/bobs-big-brain-compiler/commit/10247edcc48dca61ad257e7477782b4f5cf4812a))
+* **nightly:** default the C8 gate to the deployed copy and keep the run deadline above the agent timeout ([#277](https://github.com/jeremylongshore/bobs-big-brain-compiler/issues/277)) ([77e5ab1](https://github.com/jeremylongshore/bobs-big-brain-compiler/commit/77e5ab178ca13babc1f53c6f9624dac0a47dc168))
+* **security:** migrate shared schemas to patched Zod and Vite ([#247](https://github.com/jeremylongshore/bobs-big-brain-compiler/issues/247)) ([fa19692](https://github.com/jeremylongshore/bobs-big-brain-compiler/commit/fa19692f880d7493d43821c1ec669317317e0301))
+* **security:** patch scoped esbuild toolchain consumers ([#252](https://github.com/jeremylongshore/bobs-big-brain-compiler/issues/252)) ([56c6f33](https://github.com/jeremylongshore/bobs-big-brain-compiler/commit/56c6f3367007e4a60558fd0fa934d8a0d92668fd))
+* **security:** upgrade Anthropic SDK with consumer contracts ([#251](https://github.com/jeremylongshore/bobs-big-brain-compiler/issues/251)) ([d8fbebe](https://github.com/jeremylongshore/bobs-big-brain-compiler/commit/d8fbebe8d92bd8e2d30a1a3aa080f69ba8dca859))
+* **test:** enforce package coverage floors on source files ([#258](https://github.com/jeremylongshore/bobs-big-brain-compiler/issues/258)) ([0052f9c](https://github.com/jeremylongshore/bobs-big-brain-compiler/commit/0052f9c442a0ee8e6074f715d0c31a56e123b81f))
+* **tooling:** patch audited development dependency paths ([#249](https://github.com/jeremylongshore/bobs-big-brain-compiler/issues/249)) ([9fd6e36](https://github.com/jeremylongshore/bobs-big-brain-compiler/commit/9fd6e36ba5b472e728edac846c82e4fb40ba2df2))
+
 ## [Unreleased]
 
 ### Changed
