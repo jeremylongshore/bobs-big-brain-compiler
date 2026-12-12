@@ -1,9 +1,16 @@
 #!/usr/bin/env bash
 # Shared notification seam for the repo-canonical teamkb compile wrapper.
 #
-# Intent OS owns the canonical alert-floor/Buzz implementation. The compiler only
-# supplies the event and deterministic fallback wording; it must not own a second
-# formatter or a credential-bearing transport.
+# Intent OS owns the canonical alert-floor implementation, INCLUDING the choice
+# of delivery channel. The compiler only supplies the event and deterministic
+# fallback wording; it must not own a second formatter, a credential-bearing
+# transport, or an opinion about which transport the alert floor uses.
+#
+# This seam used to force the Buzz transport on every dispatch. When
+# the alert floor's primary channel moved off Buzz (2026-11-19), that override
+# kept sending compile alerts to a transport that was no longer installed, so a
+# failed run fell through to the last-resort floor instead of the channel people
+# read (run logs 2026-12-01 and 2026-12-05: buzz=fail email=fail spooled=1).
 
 notify_routing_log() {
   if declare -F log >/dev/null 2>&1; then
@@ -20,7 +27,7 @@ notify_routing_load() {
   if [ -r "${ALERT_FLOOR_LIB:-}" ]; then
     # shellcheck disable=SC1090
     . "$ALERT_FLOOR_LIB" 2>/dev/null || true
-    if declare -F af_dispatch >/dev/null 2>&1 && declare -F af_buzz_transport >/dev/null 2>&1; then
+    if declare -F af_dispatch >/dev/null 2>&1; then
       NOTIFY_GOVERNED=1
       notify_routing_log "governed alert-floor seam loaded from $ALERT_FLOOR_LIB"
     fi
@@ -39,7 +46,8 @@ notify_estate() {
   if [ "${NOTIFY_GOVERNED:-0}" -eq 1 ]; then
     # Intent OS owns MiniMax-first redacted formatting, evidence preservation,
     # canonical topic aliases, retry/floor behavior, and honest receipts.
-    receipt="$(AF_LLM_NORMALIZE=1 AF_BUZZ_CMD=af_buzz_transport \
+    # No transport override: the alert floor's own default decides the channel.
+    receipt="$(AF_LLM_NORMALIZE=1 \
       af_dispatch "$raw" "$fallback" "$severity" "$topic" 2>>"${LOG:-/dev/null}")" || rc=$?
     rc="${rc:-0}"
     [ -n "$receipt" ] && notify_routing_log "$receipt"
