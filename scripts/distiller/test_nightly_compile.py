@@ -85,6 +85,7 @@ if os.environ.get("FIXTURE_OUTCOME")=="success":
                         TEAMKB_C8_PREFLIGHT=str(self.preflight), TEAMKB_C8_GATE=str(self.gate),
                         MINIMAX_API_KEY="fixture-key-never-log", MINIMAX_SOPS_FILE=str(self.root / "absent"),
                         CLAUDE_BIN=str(self.agent), TEAMKB_AGENT="minimax", TEAMKB_COMPILE_TIMEOUT="5",
+                        TEAMKB_CAPTURE_POLICY="intent-os",
                         FIXTURE_RECORD=json.dumps(record()), CLAUDE_CODE_OAUTH_TOKEN="expired-fixture",
                         BBB_REINDEX_HEAL_BIN=str(self.heal))
 
@@ -198,7 +199,8 @@ if os.environ.get("FIXTURE_OUTCOME")=="success":
                "TEAMKB_ALERT_FLOOR": str(self.root / "absent-alert-floor.sh"),
                "MINIMAX_API_KEY": "fixture-key-never-log",
                "MINIMAX_SOPS_FILE": str(self.root / "absent"),
-               "CLAUDE_BIN": str(self.agent), "TEAMKB_AGENT": "minimax"}
+               "CLAUDE_BIN": str(self.agent), "TEAMKB_AGENT": "minimax",
+               "TEAMKB_CAPTURE_POLICY": "intent-os"}
         if override is not None:
             env["TEAMKB_COMPILE_MODE"] = override
         if dry_run:
@@ -580,8 +582,15 @@ if os.environ.get("FIXTURE_OUTCOME")=="success":
         args = config["mcpServers"]["governed-brain"]["args"]
         self.assertEqual(args[args.index("--gate") + 1], str(HERE / "default-capture-gate.sh"))
 
+    def test_unset_capture_policy_stops_before_the_agent(self):
+        self.env.pop("TEAMKB_CAPTURE_POLICY")
+        result = self.run_wrapper()
+        self.assertEqual(result.returncode, 78, result.stdout)
+        self.assertFalse((self.root / "agent-ran").exists())
+        self.assertIn("TEAMKB_CAPTURE_POLICY is not set", self.run_log())
+
     def test_no_policy_install_and_no_choice_stops_before_the_agent(self):
-        # Default policy is intent-os; this HOME has none, so the run must stop
+        # intent-os is chosen but this HOME has no install, so the run must stop
         # rather than fall back to the bundled gate on its own.
         self.env.pop("TEAMKB_C8_PREFLIGHT")
         self.env.pop("TEAMKB_C8_GATE")

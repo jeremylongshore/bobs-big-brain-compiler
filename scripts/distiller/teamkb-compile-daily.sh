@@ -437,8 +437,8 @@ fi
 # shared checkout, which follows whatever branch a session has out (intent-os spine-c67.10: the
 # shared checkout once enforced a ruleset without the fine-grained GitHub token rule).
 #
-# Which capture policy runs (TEAMKB_CAPTURE_POLICY):
-#   intent-os (default)  the intent-os disclosure-policy install below
+# Which capture policy runs (TEAMKB_CAPTURE_POLICY, required — there is no default):
+#   intent-os            the intent-os disclosure-policy install below
 #   bundled              the conservative gate shipped beside this script:
 #                        default-capture-gate.sh, checked first by
 #                        default-capture-preflight.sh
@@ -446,8 +446,12 @@ fi
 # own policy. There is no automatic fallback: a missing policy stops the run, so
 # losing the intent-os install never silently downgrades to the bundled gate.
 INTENT_OS_POLICY_DIR="$HOME/.local/lib/intentsolutions/intent-os-main/ops/disclosure-policy/live"
-CAPTURE_POLICY="${TEAMKB_CAPTURE_POLICY:-intent-os}"
+CAPTURE_POLICY="${TEAMKB_CAPTURE_POLICY:-}"
 case "$CAPTURE_POLICY" in
+  "")
+    log "FATAL: TEAMKB_CAPTURE_POLICY is not set. Choose bundled (the gate shipped beside this script) or intent-os (the intent-os disclosure-policy install). There is no default."
+    exit 78
+    ;;
   intent-os)
     C8_LIVE_PREFLIGHT="${TEAMKB_C8_PREFLIGHT:-$INTENT_OS_POLICY_DIR/preflight.sh}"
     C8_GATE="${TEAMKB_C8_GATE:-$INTENT_OS_POLICY_DIR/brain-ingest-gate.sh}"
