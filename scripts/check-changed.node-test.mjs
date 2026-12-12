@@ -42,7 +42,7 @@ test('a leaf package change selects that package and the integration suite', () 
   const s = select('packages/cli/src/index.ts');
   assert.equal(s.verdict, 'narrowed');
   assert.deepEqual(s.packages, ['packages/cli']);
-  assert.ok(s.tests.includes('pnpm -s test:integration'));
+  assert.ok(s.tests.includes('pnpm test:integration'));
 });
 
 test('a shared package change selects every package that depends on it', () => {
@@ -62,7 +62,7 @@ test('a lockfile change runs the full suite even beside a leaf change', () => {
   const s = select('packages/cli/src/index.ts', 'pnpm-lock.yaml');
   assert.equal(s.verdict, 'full');
   assert.match(s.reason, /pnpm-lock\.yaml can affect any test/);
-  assert.deepEqual(s.tests, ['pnpm -s test']);
+  assert.deepEqual(s.tests, ['pnpm test']);
 });
 
 test('workflow, root test, hook and selector changes run the full suite', () => {

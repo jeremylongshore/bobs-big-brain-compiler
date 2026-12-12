@@ -40,8 +40,8 @@ INTERNALS_SCRIPTS='^plugin/skills/ico-your-internals/scripts/'
 INTERNALS_TEST='plugin/skills/ico-your-internals/scripts/tests/run-all.sh'
 
 BUILD_CMD=(pnpm -s build)
-FULL_CMD=(pnpm -s test)
-INTEGRATION_CMD=(pnpm -s test:integration)
+FULL_CMD=(pnpm test)
+INTEGRATION_CMD=(pnpm test:integration)
 
 say() { printf 'check-changed: %s\n' "$*"; }
 
