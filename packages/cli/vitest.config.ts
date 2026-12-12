@@ -3,6 +3,8 @@ import { defineConfig } from 'vitest/config';
 export default defineConfig({
   test: {
     include: ['src/**/*.test.ts'],
+    // Tests here create git repositories; never let them act on the caller's.
+    setupFiles: ['./src/__tests__/unbind-git.setup.ts'],
     testTimeout: 10_000,
     hookTimeout: 10_000,
     server: {

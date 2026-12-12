@@ -14,6 +14,9 @@ export default defineConfig({
   test: {
     include: ['packages/*/src/**/*.test.ts', 'tests/integration/**/*.test.ts'],
     exclude: ['evals/**', '**/dist/**', '**/node_modules/**'],
+    // Same guard the CLI package's own config loads: tests create git
+    // repositories and must never act on the caller's.
+    setupFiles: ['./packages/cli/src/__tests__/unbind-git.setup.ts'],
     testTimeout: 10_000,
     hookTimeout: 10_000,
     // JUnit XML for Codecov Test Analytics (flaky-test detection, slow-test
