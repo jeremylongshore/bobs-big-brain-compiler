@@ -555,6 +555,17 @@ if os.environ.get("FIXTURE_OUTCOME")=="success":
         logs = "".join(p.read_text() for p in (self.root / ".local/state/teamkb-compile-daily").glob("*.log"))
         self.assertIn("TEAMKB_AGENT is not set", logs)
 
+    def test_a_missing_chosen_agent_is_never_swapped_for_another_provider(self):
+        # The fixture agent is CLAUDE_BIN; choosing grok with no grok binary must stop,
+        # not quietly hand the day's material to claude.
+        self.env.update(TEAMKB_AGENT="grok", GROK_BIN=str(self.root / "absent-grok"))
+        result = self.run_wrapper()
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertFalse((self.root / "agent-ran").exists())
+        logs = "".join(p.read_text() for p in (self.root / ".local/state/teamkb-compile-daily").glob("*.log"))
+        self.assertIn("TEAMKB_AGENT=grok but no grok binary", logs)
+        self.assertNotIn("falling back", logs)
+
     def test_missing_capture_gate_prevents_agent(self):
         self.gate.unlink()
         self.assertEqual(self.run_wrapper().returncode, 2)

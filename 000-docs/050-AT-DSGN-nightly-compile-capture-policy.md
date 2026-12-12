@@ -107,7 +107,8 @@ tenant named `${TEAMKB_TENANT_ID}`.
 with exit 78 until it is set, because it decides which model provider receives
 the day's material and what the run costs. `minimax` needs `MINIMAX_API_KEY`
 (or the SOPS file named by `MINIMAX_SOPS_FILE`) and the Claude CLI; `claude`
-uses the Claude CLI's own sign-in.
+uses the Claude CLI's own sign-in. A chosen agent whose binary is missing stops
+the run (exit 1); it is never swapped for another provider.
 
 Two behaviours changed with them: a missing `flock` now stops the run (exit 69)
 instead of compiling without the lock, and the review's Claude branch runs the
