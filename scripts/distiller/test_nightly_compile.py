@@ -545,6 +545,14 @@ if os.environ.get("FIXTURE_OUTCOME")=="success":
             os.environ.pop("FIXTURE_NATIVE", None)
             os.environ.pop("TEAMKB_TENANT_ID", None)
 
+    def test_unset_agent_stops_the_run_before_any_provider_is_called(self):
+        self.env.pop("TEAMKB_AGENT", None)
+        result = self.run_wrapper()
+        self.assertEqual(result.returncode, 78, result.stdout)
+        self.assertFalse((self.root / "agent-ran").exists())
+        logs = "".join(p.read_text() for p in (self.root / ".local/state/teamkb-compile-daily").glob("*.log"))
+        self.assertIn("TEAMKB_AGENT is not set", logs)
+
     def test_missing_capture_gate_prevents_agent(self):
         self.gate.unlink()
         self.assertEqual(self.run_wrapper().returncode, 2)

@@ -10,7 +10,8 @@
 # Scheduled ~03:30 via crontab, BEFORE the 04:30 teamkb-backup.timer, so the night's
 # new memories land in that night's backup.
 #
-# Agent: TEAMKB_AGENT=minimax|grok|claude (default: minimax — l13.9 provider swap).
+# Agent: TEAMKB_AGENT=minimax|grok|claude. Required, no default: it decides which
+# model provider receives the day's material and what the run costs.
 #   minimax → the claude CLI pointed at MiniMax's Anthropic-compatible endpoint
 #             (ANTHROPIC_BASE_URL=https://api.minimax.io/anthropic, model MiniMax-M3,
 #             x-api-key auth = MINIMAX_API_KEY). This is an OFFLINE compile-time role:
@@ -56,8 +57,8 @@ SCRATCH="${TEAMKB_COMPILE_SCRATCH:-/tmp/teamkb-compile}"
 LOG_DIR="${TEAMKB_COMPILE_LOG_DIR:-$HOME/.local/state/teamkb-compile-daily}"
 ALERT_FLOOR_LIB="${TEAMKB_ALERT_FLOOR:-$HOME/bin/lib/alert-floor.sh}"
 
-# Agent: minimax (default) | grok | claude. See header.
-TEAMKB_AGENT="${TEAMKB_AGENT:-minimax}"
+# Agent: minimax | grok | claude, required. See header.
+TEAMKB_AGENT="${TEAMKB_AGENT:-}"
 TEAMKB_MAX_TURNS="${TEAMKB_MAX_TURNS:-120}"
 GROK_BIN="${GROK_BIN:-$(command -v grok 2>/dev/null || true)}"
 CLAUDE_BIN="${CLAUDE_BIN:-$(command -v claude 2>/dev/null || true)}"
@@ -520,6 +521,10 @@ then
 fi
 
 # ── Resolve agent before dry-run / invoke ────────────────────────────────────
+if [ -z "$TEAMKB_AGENT" ]; then
+  log "FATAL: TEAMKB_AGENT is not set. Choose minimax, claude or grok: it decides which model provider receives the day's material and what the run costs. There is no default."
+  exit 78
+fi
 if ! resolve_agent; then
   log "FATAL: cannot resolve agent"; exit 1
 fi

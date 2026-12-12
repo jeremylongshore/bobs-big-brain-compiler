@@ -101,6 +101,12 @@ and the verifier do, and stops with exit 78 when one is not set. An unset
 variable would otherwise reach the brain as literal text, for example as a
 tenant named `${TEAMKB_TENANT_ID}`.
 
+`TEAMKB_AGENT` (`minimax`, `claude` or `grok`) has no default: the run stops
+with exit 78 until it is set, because it decides which model provider receives
+the day's material and what the run costs. `minimax` needs `MINIMAX_API_KEY`
+(or the SOPS file named by `MINIMAX_SOPS_FILE`) and the Claude CLI; `claude`
+uses the Claude CLI's own sign-in.
+
 Two behaviours changed with them: a missing `flock` now stops the run (exit 69)
 instead of compiling without the lock, and the review's Claude branch runs the
 configured binary (`CLAUDE_BIN`) rather than whatever `claude` is first on PATH.
