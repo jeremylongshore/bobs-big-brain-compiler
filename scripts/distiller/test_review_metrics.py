@@ -78,6 +78,7 @@ raise SystemExit(int(os.environ.get("FIXTURE_EXIT","0")))
             "REVIEW_MCP_CONFIG": str(config_path),
             "REVIEW_SKILL_DIR": str(self.root),
             "REVIEW_TIMEOUT_SECS": "3",
+            "REVIEW_ALLOWED_TOOLS": "Bash(echo:*) mcp__governed-brain__brain_inbox",
             "TEAMKB_MAX_TURNS": "1",
         }
         if token:

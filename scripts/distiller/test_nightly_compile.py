@@ -442,7 +442,15 @@ if os.environ.get("FIXTURE_OUTCOME")=="success":
         self.assertEqual(result.returncode, 0, result.stdout)
         self.assertFalse((self.root / "bare-claude-ran").exists(), result.stdout)
         calls = [json.loads(line) for line in (self.root / "agent-argv").read_text().splitlines()]
-        self.assertTrue(any(c[:2] == ["-p", "/teamkb-review "] for c in calls), calls)
+        review = [c for c in calls if c[:2] == ["-p", "/teamkb-review "]]
+        self.assertEqual(len(review), 1, calls)
+        # The review agent gets an enforced allow-list, never blanket approval.
+        self.assertNotIn("--dangerously-skip-permissions", review[0])
+        self.assertEqual(review[0][review[0].index("--permission-mode") + 1], "dontAsk")
+        allowed = review[0][review[0].index("--allowedTools") + 1].split()
+        self.assertIn("mcp__governed-brain__brain_hold_recommend", allowed)
+        self.assertIn("Bash(echo:*)", allowed)
+        self.assertFalse([t for t in allowed if t in ("Bash", "Write", "Edit") or t.startswith("Bash(node")])
 
     def test_success_alert_mentions_graduation_only_when_it_happened(self):
         lib = self.root / "alert-floor.sh"

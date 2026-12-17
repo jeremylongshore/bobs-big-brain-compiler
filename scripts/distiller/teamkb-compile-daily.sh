@@ -90,6 +90,12 @@ REVIEW_TOKEN_FILE="${TEAMKB_REVIEW_TOKEN_FILE:-$HOME/.teamkb/.review-agent-token
 # compile agent's brain connection into team mode.
 REVIEW_API_URL="${TEAMKB_REVIEW_API_URL:-}"
 REVIEW_TIMEOUT_SECS="${TEAMKB_REVIEW_TIMEOUT:-900}" # 15 min ceiling for the review pass
+# The review agent's whole toolset, enforced by the CLI in dontAsk mode: anything
+# not listed is refused, not prompted for. It runs as the operator's user on the box
+# that owns ~/.teamkb, and with every tool approved it resolved holds through the
+# local curator CLI (recording itself as a human) that the API refuses it. It needs
+# phase-marker echoes, Read for its references, and the team-mode brain tools.
+REVIEW_ALLOWED_TOOLS="Read Bash(echo:*) mcp__governed-brain__brain_status mcp__governed-brain__brain_inbox mcp__governed-brain__brain_search mcp__governed-brain__brain_approve mcp__governed-brain__brain_reject mcp__governed-brain__brain_holds mcp__governed-brain__brain_hold_recommend"
 
 TIMEOUT_SECS="${TEAMKB_COMPILE_TIMEOUT:-1800}" # 30 min hard ceiling
 TARGET="${TEAMKB_COMPILE_DATE:-$(date -d 'yesterday' +%Y-%m-%d)}"
@@ -240,7 +246,7 @@ run_inbox_review() {
     minimax)
       # Same claude-CLI shape as the claude branch, but pointed at MiniMax's
       # Anthropic-compatible endpoint (x-api-key auth → ANTHROPIC_API_KEY).
-      review_cmd="$AGENT_BIN -p '/teamkb-review $review_flag' --mcp-config '$REVIEW_MCP_CONFIG' --strict-mcp-config --dangerously-skip-permissions"
+      review_cmd="$AGENT_BIN -p '/teamkb-review $review_flag' --mcp-config '$REVIEW_MCP_CONFIG' --strict-mcp-config --permission-mode dontAsk --allowedTools '$REVIEW_ALLOWED_TOOLS'"
       log "Invoking: claude(minimax) -p /teamkb-review ${review_flag:-（live）} (timeout ${REVIEW_TIMEOUT_SECS}s, model ${MINIMAX_MODEL})"
       if TEAMKB_API_URL="$REVIEW_API_URL" TEAMKB_REVIEW_AGENT_TOKEN="$tok" \
          ANTHROPIC_BASE_URL="$MINIMAX_BASE_URL" \
@@ -257,7 +263,7 @@ run_inbox_review() {
       fi
       ;;
     claude|*)
-      review_cmd="'$AGENT_BIN' -p '/teamkb-review $review_flag' --mcp-config '$REVIEW_MCP_CONFIG' --strict-mcp-config --dangerously-skip-permissions"
+      review_cmd="'$AGENT_BIN' -p '/teamkb-review $review_flag' --mcp-config '$REVIEW_MCP_CONFIG' --strict-mcp-config --permission-mode dontAsk --allowedTools '$REVIEW_ALLOWED_TOOLS'"
       log "Invoking: $AGENT_BIN -p /teamkb-review ${review_flag:-（live）} (timeout ${REVIEW_TIMEOUT_SECS}s)"
       if TEAMKB_API_URL="$REVIEW_API_URL" TEAMKB_REVIEW_AGENT_TOKEN="$tok" \
          /usr/bin/timeout --kill-after=10s "$REVIEW_TIMEOUT_SECS" script -e -q -a \
