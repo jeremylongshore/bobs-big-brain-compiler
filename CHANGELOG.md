@@ -20,6 +20,14 @@
 
 ### Fixed
 
+- **The nightly review agent runs with an enforced tool allow-list.** The wrapper
+  launched `/teamkb-review` with `--dangerously-skip-permissions`, so the agent could run
+  any shell command as the operator. It used that to resolve holds through the local
+  curator CLI, which the API refuses it, leaving receipts that call it a human. The
+  review now runs with `--permission-mode dontAsk --allowedTools` naming only phase-marker
+  echoes, Read and the team-mode brain tools (`brain_holds` and `brain_hold_recommend`
+  included); anything else is refused, not prompted for.
+
 - Count only distinct prior digest nights with valid outcomes and matching read-proof
   receipts before automatic compile graduation. Failed or unverified outcomes do
   not count, duplicate rows count at most once, and changed valid outcomes invalidate
