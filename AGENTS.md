@@ -1,5 +1,24 @@
 # AGENTS.md — AI Agent Operations for intentional-cognition-os
 
+<!-- >>> affectest -->
+
+## Essential commands
+
+Before every push, run the tests this change touches. The full suite runs
+whenever the selection is unsure, and the reason is printed.
+
+```sh
+affectest changed
+```
+
+To see what would run and why, without running anything:
+
+```sh
+affectest changed --print
+```
+
+<!-- <<< affectest -->
+
 ## Essential commands
 
 ```bash
@@ -8,7 +27,7 @@ pnpm check:changed --print  # show what it would run and why; runs nothing
 pnpm build && pnpm test     # every package's tests plus the integration suite
 ```
 
-`check:changed` also runs from the pre-push hook on branch pushes, and is instant when the same tree already passed. It only narrows a local run: CI runs every test on every pull request. Its rules live in `scripts/check-changed.sh` (pinned by `.harness-hash`).
+`check:changed` also runs from the pre-push hook on branch pushes, and is instant when the same tree already passed. It only narrows a local run: CI runs every test on every pull request. `pnpm check:changed` runs [affectest](https://github.com/jeremylongshore/affectest) (v0.1.2+ on `PATH`); its rules live in `.affectest.json` (pinned by `.harness-hash`).
 
 ## Beads (bd) Issue Tracking
 

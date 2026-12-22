@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+### Changed
+
+- The pre-push check is now [affectest](https://github.com/jeremylongshore/affectest) (v0.1.2+ on
+  `PATH`) reading `.affectest.json`; `scripts/check-changed.sh` and its rule test are removed.
+  Same selection, checked path by path against the old script: workspace packages run with their
+  dependents and then the integration lane, the internals skill scripts run their test runner, a
+  top-level script runs the `test-<name>.sh` beside it, and a script in `scripts/distiller`,
+  `scripts/eval` or `scripts/operations` runs every test in that directory through the new
+  `scripts/run-dir-tests.sh` (which fails when a directory has no tests). Anything else, or any
+  doubt, runs the full suite. `pnpm check:changed` still works. The profile and directory runner
+  are pinned in `.harness-hash`.
+
 ### Fixed
 
 - The nightly inbox review no longer times out waiting on background work. The tool
