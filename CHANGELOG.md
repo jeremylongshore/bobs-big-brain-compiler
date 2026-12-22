@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- The nightly inbox review no longer times out waiting on background work. The tool
+  allow-list approved tools but removed none, so under `dontAsk` the review agent could
+  start a background subagent and a scheduled wakeup; `claude -p` then waited until the
+  900 s timeout killed it (2026-12-19 and 2026-12-22). The review now runs with
+  `--tools Read,Bash`, so those tools do not exist in its session; the brain tools still
+  come from the MCP config.
+
 ### Changed
 
 - Align the npm development dependency and vendored audit-harness with published
