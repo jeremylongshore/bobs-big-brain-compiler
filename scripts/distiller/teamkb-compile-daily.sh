@@ -96,6 +96,12 @@ REVIEW_TIMEOUT_SECS="${TEAMKB_REVIEW_TIMEOUT:-900}" # 15 min ceiling for the rev
 # local curator CLI (recording itself as a human) that the API refuses it. It needs
 # phase-marker echoes, Read for its references, and the team-mode brain tools.
 REVIEW_ALLOWED_TOOLS="Read Bash(echo:*) mcp__governed-brain__brain_status mcp__governed-brain__brain_inbox mcp__governed-brain__brain_search mcp__governed-brain__brain_approve mcp__governed-brain__brain_reject mcp__governed-brain__brain_holds mcp__governed-brain__brain_hold_recommend"
+# The allow-list approves tools; it does not remove any. Under dontAsk the agent
+# could still start a background subagent or a scheduled wakeup, and `claude -p`
+# then waits for that background work until the timeout kills the review
+# (rc=124 on 2026-12-19 and 2026-12-22). Limit the built-in tool set itself to
+# what the review needs (Read,Bash; REVIEW_BUILTIN_TOOLS overrides, set at the
+# point of use below); the brain tools come from the MCP config regardless.
 
 TIMEOUT_SECS="${TEAMKB_COMPILE_TIMEOUT:-1800}" # 30 min hard ceiling
 TARGET="${TEAMKB_COMPILE_DATE:-$(date -d 'yesterday' +%Y-%m-%d)}"
@@ -246,7 +252,7 @@ run_inbox_review() {
     minimax)
       # Same claude-CLI shape as the claude branch, but pointed at MiniMax's
       # Anthropic-compatible endpoint (x-api-key auth → ANTHROPIC_API_KEY).
-      review_cmd="$AGENT_BIN -p '/teamkb-review $review_flag' --mcp-config '$REVIEW_MCP_CONFIG' --strict-mcp-config --permission-mode dontAsk --allowedTools '$REVIEW_ALLOWED_TOOLS'"
+      review_cmd="$AGENT_BIN -p '/teamkb-review $review_flag' --mcp-config '$REVIEW_MCP_CONFIG' --strict-mcp-config --permission-mode dontAsk --tools '${REVIEW_BUILTIN_TOOLS:-Read,Bash}' --allowedTools '$REVIEW_ALLOWED_TOOLS'"
       log "Invoking: claude(minimax) -p /teamkb-review ${review_flag:-（live）} (timeout ${REVIEW_TIMEOUT_SECS}s, model ${MINIMAX_MODEL})"
       if TEAMKB_API_URL="$REVIEW_API_URL" TEAMKB_REVIEW_AGENT_TOKEN="$tok" \
          ANTHROPIC_BASE_URL="$MINIMAX_BASE_URL" \
@@ -263,7 +269,7 @@ run_inbox_review() {
       fi
       ;;
     claude|*)
-      review_cmd="'$AGENT_BIN' -p '/teamkb-review $review_flag' --mcp-config '$REVIEW_MCP_CONFIG' --strict-mcp-config --permission-mode dontAsk --allowedTools '$REVIEW_ALLOWED_TOOLS'"
+      review_cmd="'$AGENT_BIN' -p '/teamkb-review $review_flag' --mcp-config '$REVIEW_MCP_CONFIG' --strict-mcp-config --permission-mode dontAsk --tools '${REVIEW_BUILTIN_TOOLS:-Read,Bash}' --allowedTools '$REVIEW_ALLOWED_TOOLS'"
       log "Invoking: $AGENT_BIN -p /teamkb-review ${review_flag:-（live）} (timeout ${REVIEW_TIMEOUT_SECS}s)"
       if TEAMKB_API_URL="$REVIEW_API_URL" TEAMKB_REVIEW_AGENT_TOKEN="$tok" \
          /usr/bin/timeout --kill-after=10s "$REVIEW_TIMEOUT_SECS" script -e -q -a \

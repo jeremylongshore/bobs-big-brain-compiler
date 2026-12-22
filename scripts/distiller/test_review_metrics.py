@@ -25,7 +25,9 @@ class ReviewMetricsTests(unittest.TestCase):
         self.transcript = self.root / "review.log"
         self.agent = self.root / "claude"
         self.agent.write_text("""#!/usr/bin/env python3
-import json,os,time
+import json,os,sys,time
+if os.environ.get("ARGV_FILE"):
+    open(os.environ["ARGV_FILE"],"w").write(json.dumps(sys.argv[1:]))
 time.sleep(float(os.environ.get("FIXTURE_SLEEP","0")))
 print("reviewed 4 · promoted 1 · held 2 · rejected 1",flush=True)
 print(json.dumps({"type":"result","usage":{"input_tokens":100,"output_tokens":20},"total_cost_usd":0.012,"result":"fixture-secret-never-in-metrics"}),flush=True)
@@ -122,6 +124,18 @@ raise SystemExit(int(os.environ.get("FIXTURE_EXIT","0")))
         self.assertEqual(data["candidate_counts_source"], "agent_reported_text")
         self.assertGreaterEqual(data["elapsed_ms"], 0)
         self.assertIn("inbox review OK", result.stdout)
+
+    def test_claude_shaped_review_gets_only_read_and_bash_builtins(self):
+        # Without --tools the agent could start a background subagent or a
+        # scheduled wakeup, and `claude -p` then waits until the timeout.
+        for provider in ("minimax", "claude"):
+            argv_file = self.root / f"argv-{provider}.json"
+            for old in self.logs.glob("review-metrics-*.json"):
+                old.unlink()
+            self.run_phase(provider=provider, ARGV_FILE=str(argv_file))
+            argv = json.loads(argv_file.read_text())
+            self.assertIn("--tools", argv, provider)
+            self.assertEqual(argv[argv.index("--tools") + 1], "Read,Bash", provider)
 
     def test_failure_is_best_effort_and_does_not_become_compile_failure(self):
         data, result = self.run_phase(FIXTURE_EXIT="7")
