@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Security
+
+- Override `es-toolkit` to `^1.53.1` (resolves 1.54.0). The 1.46.1 copy pulled in by `@commitlint/cli` is affected by GHSA-mc5p-3gj7-h877 (CVSS 8.1), which failed the Security Audit gate. Dev-only: it reaches the repo only through the commit-message linter.
+
 ### Changed
 
 - The pre-push check is now [affectest](https://github.com/jeremylongshore/affectest) (v0.1.2+ on

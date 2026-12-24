@@ -63,7 +63,8 @@
       "@stryker-mutator/instrumenter@9.6.1>@babel/core": "~7.29.6",
       "eslint@10.2.0>@humanfs/node": "^0.16.8",
       "tsup@8.5.1>esbuild": "^0.28.2",
-      "tsx@4.22.1>esbuild": "^0.28.2"
+      "tsx@4.22.1>esbuild": "^0.28.2",
+      "es-toolkit": "^1.53.1"
     },
     "peerDependencyRules": {
       "allowAny": [
