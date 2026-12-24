@@ -1,0 +1,70 @@
+{
+  "version": 1,
+  "base": "origin/main",
+  "ignore": ["000-docs/**", "docs/**", "assets/**", ".beads/**", "*.md", "LICENSE", ".gitignore"],
+  "full_triggers": [
+    "package.json",
+    "pnpm-lock.yaml",
+    "pnpm-workspace.yaml",
+    ".npmrc",
+    "tsconfig*.json",
+    "vitest*.ts",
+    "eslint.config.*",
+    "stryker*",
+    ".dependency-cruiser.cjs",
+    ".harness-hash*",
+    ".audit-harness/**",
+    ".affectest.json",
+    ".github/**",
+    ".husky/**",
+    "tests/**",
+    "scripts/audit-harness",
+    "scripts/run-dir-tests.sh"
+  ],
+  "full": {
+    "build": [["pnpm", "-s", "build"]],
+    "run": [["pnpm", "test"]]
+  },
+  "rules": [
+    {
+      "name": "workspace packages",
+      "match": ["packages/**"],
+      "backend": "js-workspace",
+      "package_roots": ["packages/*"],
+      "build": [["pnpm", "-s", "build"]],
+      "run": [["pnpm", "{filters}", "test"]],
+      "also": [["pnpm", "test:integration"]]
+    },
+    {
+      "name": "internals skill scripts",
+      "match": ["plugin/skills/ico-your-internals/scripts/**"],
+      "backend": "paths",
+      "run": [["bash", "plugin/skills/ico-your-internals/scripts/tests/run-all.sh"]]
+    },
+    {
+      "name": "distiller scripts",
+      "match": ["scripts/distiller/*"],
+      "backend": "paths",
+      "run": [["bash", "scripts/run-dir-tests.sh", "scripts/distiller"]]
+    },
+    {
+      "name": "eval scripts",
+      "match": ["scripts/eval/*"],
+      "backend": "paths",
+      "run": [["bash", "scripts/run-dir-tests.sh", "scripts/eval"]]
+    },
+    {
+      "name": "operations scripts",
+      "match": ["scripts/operations/*"],
+      "backend": "paths",
+      "run": [["bash", "scripts/run-dir-tests.sh", "scripts/operations"]]
+    },
+    {
+      "name": "top-level scripts",
+      "match": ["scripts/*"],
+      "backend": "beside",
+      "candidates": ["{dir}/test-{base}"],
+      "run": [["bash", "{test}"]]
+    }
+  ]
+}

@@ -1,5 +1,7 @@
 # Preserve the Node CommonJS lint boundary for the official vendored CLI.
 eslint.config.js
-# Protect the changed-test selector and the hook that runs it.
-scripts/check-changed.sh
+# Protect the changed-test selector's profile (affectest), its directory test
+# runner and the hook that runs it.
+.affectest.json
+scripts/run-dir-tests.sh
 .husky/pre-push
