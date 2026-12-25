@@ -20,6 +20,10 @@
 
 ### Fixed
 
+- The weekly faithfulness eval no longer reports a rate-limited judge as a quality regression.
+  When the judge scores under 80% of the sample it waits and retries (3 attempts, 20 minutes apart
+  by default), then exits 2 with `NOT MEASURED` and the judge's error. A high score on a handful
+  of pages no longer passes either.
 - Two spool emits in the same second no longer overwrite each other. Batch names gain a random
   suffix (`spool-<timestamp>-<8 hex>.jsonl`). Before, a second emit, from the same workspace or
   another sharing `~/.teamkb/spool`, replaced a batch the first run had already recorded as sent.
