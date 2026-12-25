@@ -387,7 +387,7 @@ describe('verifyAuditSurfaces — batches emitted outside the workspace', () => 
     expect(verify().breaks.map((b) => b.code)).toEqual(['SPOOL_MANIFEST_MISSING']);
   });
 
-  it('does not report a repeat emission within the same second as tampering', () => {
+  it('keeps and checks both batches emitted within the same second', () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-07-01T12:00:00.100Z'));
     const first = emit();
@@ -396,11 +396,11 @@ describe('verifyAuditSurfaces — batches emitted outside the workspace', () => 
       join(workspacePath, 'wiki', 'concepts', 'b.md'),
       '---\ntype: concept\ntitle: B\n---\n\nNew page.\n',
     );
-    expect(emit()).toBe(first);
+    expect(emit()).not.toBe(first);
     vi.useRealTimers();
     const v = verify();
     expect(v.breaks).toEqual([]);
-    expect(v.spoolFilesChecked).toBe(1);
+    expect([v.spoolFilesChecked, v.spoolManifestsChecked]).toEqual([2, 2]);
   });
 
   it('follows only an absolute directory and a bare .jsonl name from the trace', () => {

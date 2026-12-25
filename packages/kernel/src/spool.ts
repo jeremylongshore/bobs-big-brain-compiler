@@ -12,7 +12,7 @@
  *  - Atomic write via `.tmp + rename` (consistent with the rest of the kernel).
  *  - Deterministic UUID v5 for candidate IDs — re-emitting an unchanged page
  *    produces the same ID; INTKB id-dedupe silently skips.
- *  - Per-emission timestamp file (`spool-YYYY-MM-DDTHHMMSSZ.jsonl`), NOT append
+ *  - Per-emission timestamp file (`spool-YYYY-MM-DDTHHMMSSZ-<random>.jsonl`), NOT append
  *    to a dated file (atomicity would be lost on append).
  *  - Manifest sidecar (`<spool-file>.manifest.json`) carries SHA-256 of the
  *    spool file so drift is detectable without an inline round-trip.
@@ -28,7 +28,7 @@
  * @module spool
  */
 
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import {
   closeSync,
   constants as fsConstants,
@@ -695,6 +695,12 @@ function buildCandidate(
 // Internal: atomic write + manifest
 // ---------------------------------------------------------------------------
 
+/**
+ * A name no other emission has. The timestamp alone is not enough: a second
+ * emission in the same second, from this workspace or another one sharing the
+ * brain's spool, would replace the first batch before it was ingested, while
+ * the first run had already recorded its pages as emitted.
+ */
 function spoolFilename(now: Date): string {
   const iso = now
     .toISOString()
@@ -705,7 +711,8 @@ function spoolFilename(now: Date): string {
   const mm = iso.slice(4, 6);
   const dd = iso.slice(6, 8);
   const t = iso.slice(8);
-  return `spool-${yyyy}-${mm}-${dd}T${t.slice(1)}.jsonl`;
+  const unique = randomBytes(4).toString('hex');
+  return `spool-${yyyy}-${mm}-${dd}T${t.slice(1)}-${unique}.jsonl`;
 }
 
 interface WriteOutcome {
@@ -740,13 +747,6 @@ function atomicWriteSpool(
   let manifestFd = -1;
   let manifestPublished = false;
   try {
-    // A process killed mid-write (no catch block runs) leaves `.tmp` files
-    // behind; O_EXCL would then fail every retry that lands on the same
-    // second-granularity filename. Only this function ever creates these
-    // names, so clear them first (rmSync removes a symlink itself, never its
-    // target, so the O_EXCL anti-TOCTOU property is preserved).
-    rmSync(spoolTmp, { force: true });
-    rmSync(manifestTmp, { force: true });
     spoolFd = openSync(spoolTmp, O_FLAGS, MODE);
     writeSync(spoolFd, jsonlBody, null, 'utf-8');
     const bytes = fstatSync(spoolFd).size;
