@@ -387,6 +387,41 @@ describe('verifyAuditSurfaces — batches emitted outside the workspace', () => 
     expect(verify().breaks.map((b) => b.code)).toEqual(['SPOOL_MANIFEST_MISSING']);
   });
 
+  it('does not report a repeat emission within the same second as tampering', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-07-01T12:00:00.100Z'));
+    const first = emit();
+    vi.setSystemTime(new Date('2026-07-01T12:00:00.200Z'));
+    writeFileSync(
+      join(workspacePath, 'wiki', 'concepts', 'b.md'),
+      '---\ntype: concept\ntitle: B\n---\n\nNew page.\n',
+    );
+    expect(emit()).toBe(first);
+    vi.useRealTimers();
+    const v = verify();
+    expect(v.breaks).toEqual([]);
+    expect(v.spoolFilesChecked).toBe(1);
+  });
+
+  it('follows only an absolute directory and a bare .jsonl name from the trace', () => {
+    for (const [i, [dir, file]] of [
+      ['relative/dir', 'x.jsonl'],
+      [outDir, '../x.jsonl'],
+      [outDir, '..'],
+    ].entries()) {
+      const batchId = `b${i}`;
+      writeTrace(db, workspacePath, 'spool.emit.start', { batchId, outDir: dir });
+      writeTrace(db, workspacePath, 'spool.emit.complete', {
+        batchId,
+        spoolFile: file,
+        spoolFileSha256: 'd',
+      });
+    }
+    const v = verify();
+    expect(v.breaks).toEqual([]);
+    expect([v.spoolFilesChecked, v.spoolBatchesMovedOn]).toEqual([0, 0]);
+  });
+
   it('counts an ingested batch as moved on, not as a break', () => {
     const file = emit();
     unlinkSync(file);
