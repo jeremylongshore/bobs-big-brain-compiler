@@ -46,6 +46,7 @@ vi.mock('@ico/kernel', async () => {
         unreceiptedProvenance: 0,
         spoolFilesChecked: 0,
         spoolManifestsChecked: 0,
+        spoolBatchesMovedOn: 0,
         logMd: { present: false, lines: 0, convenienceOnly: true },
         breaks: [],
       },
@@ -574,6 +575,7 @@ describe('runAuditVerify — extended surfaces', () => {
         unreceiptedProvenance: 0,
         spoolFilesChecked: 0,
         spoolManifestsChecked: 0,
+        spoolBatchesMovedOn: 0,
         logMd: { present: false, lines: 0, convenienceOnly: true },
         breaks: [
           {

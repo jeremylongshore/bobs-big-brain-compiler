@@ -424,6 +424,21 @@ function readCompiledPagesIn(
  * purposes since they are cross-source synthesis artifacts.
  */
 function inferPageType(page: CompiledPage, parent: 'wiki' | 'outputs'): CompiledPageType | null {
+  const declared = declaredPageType(page, parent);
+  if (declared !== null || !hasNonEmptyString(page.frontmatter['promoted_from'])) return declared;
+  // Promotions made before `ico promote` stamped `type`: the wiki directory
+  // records the target type the operator chose.
+  return PROMOTED_DIR_PAGE_TYPE[page.relPath.split('/')[1] ?? ''] ?? null;
+}
+
+const PROMOTED_DIR_PAGE_TYPE: Readonly<Record<string, CompiledPageType>> = {
+  topics: 'topic',
+  concepts: 'concept',
+  entities: 'entity',
+  sources: 'source-summary',
+};
+
+function declaredPageType(page: CompiledPage, parent: 'wiki' | 'outputs'): CompiledPageType | null {
   if (parent === 'outputs') {
     // Reports + slides → treat as topic-equivalent. Returning a real value
     // from CompiledPageType keeps the exhaustive switch in
@@ -508,9 +523,30 @@ function normalizeTitle(title: string): string {
     .trim();
 }
 
-function countNormalizedTitles(pages: ReadonlyArray<CompiledPage>): Map<string, number> {
+interface DiscoveredPage {
+  page: CompiledPage;
+  parent: 'wiki' | 'outputs';
+}
+
+/**
+ * Count titles over the pages that can cross the spool boundary. A page the
+ * emitter always refuses is never a second copy of anything downstream, so it
+ * must not mark a lone candidate as a duplicate. Pages skipped only because
+ * they were already emitted do count: their copy is downstream.
+ */
+function countNormalizedTitles(discovered: ReadonlyArray<DiscoveredPage>): Map<string, number> {
   const counts = new Map<string, number>();
-  for (const page of pages) {
+  for (const { page, parent } of discovered) {
+    const pageType = inferPageType(page, parent);
+    if (
+      pageType === null ||
+      'skip' in mapPageTypeToCategory(pageType) ||
+      page.body.length === 0 ||
+      Buffer.byteLength(page.body, 'utf-8') > SPOOL_CONTENT_MAX_BYTES ||
+      boilerplateReason(page) !== null
+    ) {
+      continue;
+    }
     const key = normalizeTitle(pageTitle(page));
     counts.set(key, (counts.get(key) ?? 0) + 1);
   }
@@ -854,7 +890,7 @@ export function emitSpool(
   const wantWiki = opts.scope === 'wiki' || opts.scope === 'all';
   const wantOutputs = opts.scope === 'outputs' || opts.scope === 'all';
 
-  const discovered: Array<{ page: CompiledPage; parent: 'wiki' | 'outputs' }> = [];
+  const discovered: DiscoveredPage[] = [];
   if (wantWiki) {
     for (const page of readCompiledPagesIn(workspacePath, WIKI_DIRS, 'wiki')) {
       discovered.push({ page, parent: 'wiki' });
@@ -866,7 +902,7 @@ export function emitSpool(
     }
   }
   const discoveredPages = discovered.map(({ page }) => page);
-  const duplicateTitleCounts = countNormalizedTitles(discoveredPages);
+  const duplicateTitleCounts = countNormalizedTitles(discovered);
   const batchTrustLevel = deriveBatchTrustLevel(discoveredPages, opts.bulkImport === true);
   let lowConfidenceCount = 0;
   let duplicateSuspectCount = 0;
@@ -1127,9 +1163,18 @@ export interface SpoolDryRunSummary {
   skipped: SpoolSkipReason[];
 }
 
+export interface SpoolDryRunOptions extends SpoolEmitOptions {
+  /**
+   * Workspace-relative pages the live run would quarantine before emitting
+   * (see `reconcileWorkspace` with `dryRun`). They are left out entirely, as
+   * they would be gone by the time the live run looked.
+   */
+  excludePaths?: ReadonlySet<string>;
+}
+
 export function dryRunSpool(
   workspacePath: string,
-  opts: SpoolEmitOptions,
+  opts: SpoolDryRunOptions,
   db?: Database,
 ): Result<SpoolDryRunSummary, Error> {
   if (!existsSync(workspacePath)) {
@@ -1162,9 +1207,10 @@ export function dryRunSpool(
 
   const wantWiki = opts.scope === 'wiki' || opts.scope === 'all';
   const wantOutputs = opts.scope === 'outputs' || opts.scope === 'all';
-  const discovered: Array<{ page: CompiledPage; parent: 'wiki' | 'outputs' }> = [];
+  const discovered: DiscoveredPage[] = [];
   if (wantWiki) {
     for (const page of readCompiledPagesIn(workspacePath, WIKI_DIRS, 'wiki')) {
+      if (opts.excludePaths?.has(page.relPath) === true) continue;
       discovered.push({ page, parent: 'wiki' });
     }
   }
@@ -1174,7 +1220,7 @@ export function dryRunSpool(
     }
   }
   const discoveredPages = discovered.map(({ page }) => page);
-  const duplicateTitleCounts = countNormalizedTitles(discoveredPages);
+  const duplicateTitleCounts = countNormalizedTitles(discovered);
   const batchTrustLevel = deriveBatchTrustLevel(discoveredPages, opts.bulkImport === true);
 
   for (const { page, parent } of discovered) {

@@ -16,6 +16,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { ICO_AUTHOR, SPOOL_CONTENT_MAX_BYTES, SpoolMemoryCandidateSchema } from '@ico/types';
 
+import { reconcileWorkspace } from './reconcile.js';
 import { dryRunSpool, emitSpool, SpoolError } from './spool.js';
 import type { Database } from './state.js';
 import { closeDatabase, initDatabase } from './state.js';
@@ -198,6 +199,61 @@ describe('emitSpool', () => {
       .map((line) => SpoolMemoryCandidateSchema.parse(JSON.parse(line)));
     expect(candidates).toHaveLength(2);
     expect(candidates.every((candidate) => candidate.prePolicyFlags.duplicateSuspect)).toBe(true);
+  });
+
+  it('does not call a page a duplicate of one that can never be emitted', () => {
+    const body =
+      'This page contains enough grounded words to remain above the thin-content threshold.';
+    seedWikiPage('concept', 'concepts', 'a.md', 'Queue Backpressure', body);
+    writeFile(
+      join(workspacePath, 'wiki', 'topics', 'untyped.md'),
+      `---\ntitle: Queue Backpressure\n---\n\n${body}\n`,
+    );
+    seedWikiPage('topic', 'topics', 'empty.md', 'Queue Backpressure', '');
+
+    const r = emitSpool(db, workspacePath, { scope: 'wiki', tenantId: 'ico-test' });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.value.skipped.map((s) => s.code).sort()).toEqual(['EMPTY_CONTENT', 'MISSING_TYPE']);
+    const only = SpoolMemoryCandidateSchema.parse(
+      JSON.parse(readFileSync(r.value.spoolFile, 'utf-8').trim()),
+    );
+    expect(only.prePolicyFlags.duplicateSuspect).toBe(false);
+  });
+
+  it('still flags a new page whose twin was emitted by an earlier run', () => {
+    const body =
+      'This page contains enough grounded words to remain above the thin-content threshold.';
+    seedWikiPage('concept', 'concepts', 'a.md', 'Queue Backpressure', body);
+    expect(emitSpool(db, workspacePath, { scope: 'wiki', tenantId: 'ico-test' }).ok).toBe(true);
+    seedWikiPage('topic', 'topics', 'b.md', 'queue-backpressure', body);
+    const r = emitSpool(db, workspacePath, { scope: 'wiki', tenantId: 'ico-test' });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    const only = SpoolMemoryCandidateSchema.parse(
+      JSON.parse(readFileSync(r.value.spoolFile, 'utf-8').trim()),
+    );
+    expect(only.prePolicyFlags.duplicateSuspect).toBe(true);
+  });
+
+  it('types an older promoted page, which has no type of its own, by its directory', () => {
+    const page = (extra: string) =>
+      `---\ntitle: Old promotion\n${extra}---\n\nA promoted report body.\n`;
+    writeFile(
+      join(workspacePath, 'wiki', 'topics', 'old.md'),
+      page('promoted_from: outputs/reports/old.md\n'),
+    );
+    writeFile(join(workspacePath, 'wiki', 'topics', 'handmade.md'), page(''));
+    const r = emitSpool(db, workspacePath, { scope: 'wiki', tenantId: 'ico-test' });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.value.skipped.map((s) => [s.path, s.code])).toEqual([
+      ['wiki/topics/handmade.md', 'MISSING_TYPE'],
+    ]);
+    const only = SpoolMemoryCandidateSchema.parse(
+      JSON.parse(readFileSync(r.value.spoolFile, 'utf-8').trim()),
+    );
+    expect(only.category).toBe('architecture');
   });
 
   it('skips strongly identified license, contributing, and conduct boilerplate', () => {
@@ -501,6 +557,25 @@ describe('dryRunSpool', () => {
     expect(r.value.wouldEmit[0]!.contentBytes).toBeGreaterThan(0);
     // Critical: no file in the spool dir.
     expect(existsSync(join(workspacePath, 'spool'))).toBe(false);
+  });
+
+  it('previews the same candidates a live run emits after its reconcile', () => {
+    // No receipt exists for this page, so the live run quarantines it first.
+    seedWikiPage('concept', 'concepts', 'a.md', 'A', 'Body without a receipt.');
+    const opts = { scope: 'wiki', tenantId: 'ico-test' } as const;
+
+    const preview = reconcileWorkspace(db, workspacePath, { dryRun: true });
+    expect(preview.ok).toBe(true);
+    if (!preview.ok) return;
+    const excluded = new Set(preview.value.quarantined.map((q) => q.path));
+    const dry = dryRunSpool(workspacePath, { ...opts, excludePaths: excluded }, db);
+
+    expect(reconcileWorkspace(db, workspacePath).ok).toBe(true);
+    const live = emitSpool(db, workspacePath, opts);
+    expect(dry.ok && live.ok).toBe(true);
+    if (!dry.ok || !live.ok) return;
+    expect(dry.value.wouldEmit).toHaveLength(live.value.emittedCount);
+    expect(live.value.emittedCount).toBe(0);
   });
 
   it('refuses dry-run without tenantId', () => {

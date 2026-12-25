@@ -76,6 +76,11 @@ export interface ReconcileOptions {
   tmpMaxAgeMs?: number;
   /** Injectable clock for tests. Defaults to `Date.now()`. */
   now?: number;
+  /**
+   * Report what would be quarantined without moving a file or writing a trace.
+   * `quarantinedTo` is then the path the file would get.
+   */
+  dryRun?: boolean;
 }
 
 // ---------------------------------------------------------------------------
@@ -153,12 +158,17 @@ function collectFiles(
 }
 
 /**
- * Move `relPath` into `quarantine/<relPath>`, creating parent directories.
+ * Move `relPath` into `quarantine/<relPath>`, creating parent directories
+ * (with `dryRun`, only work out the destination).
  * If the destination already exists (repeat quarantine of a same-named
  * file), a numeric suffix is appended rather than overwriting — quarantine
  * must never destroy evidence.
  */
-function quarantineFile(workspacePath: string, relPath: string): Result<string, Error> {
+function quarantineFile(
+  workspacePath: string,
+  relPath: string,
+  dryRun: boolean,
+): Result<string, Error> {
   const sourceAbs = join(workspacePath, relPath);
   let destRel = join('quarantine', relPath);
   let destAbs = join(workspacePath, destRel);
@@ -169,6 +179,7 @@ function quarantineFile(workspacePath: string, relPath: string): Result<string, 
     destAbs = join(workspacePath, destRel);
     suffix += 1;
   }
+  if (dryRun) return ok(destRel);
 
   try {
     mkdirSync(dirname(destAbs), { recursive: true });
@@ -201,7 +212,7 @@ function quarantineFile(workspacePath: string, relPath: string): Result<string, 
  *
  * @param db            - Open better-sqlite3 database with migrations applied.
  * @param workspacePath - Absolute path to the workspace root directory.
- * @param options       - Optional tmp-age threshold and clock override.
+ * @param options       - Optional tmp-age threshold, clock override and dry run.
  */
 export function reconcileWorkspace(
   db: Database,
@@ -210,6 +221,7 @@ export function reconcileWorkspace(
 ): Result<ReconcileResult, Error> {
   const tmpMaxAgeMs = options?.tmpMaxAgeMs ?? DEFAULT_TMP_MAX_AGE_MS;
   const now = options?.now ?? Date.now();
+  const dryRun = options?.dryRun === true;
 
   // 1. Receipted-path set. Paths are stored workspace-relative by both
   // writers (see promotion.ts / the compiler passes), matching the relative
@@ -241,7 +253,7 @@ export function reconcileWorkspace(
       scanned += 1;
       if (receipted.has(relPath)) continue;
 
-      const moved = quarantineFile(workspacePath, relPath);
+      const moved = quarantineFile(workspacePath, relPath, dryRun);
       if (!moved.ok) {
         return err(moved.error);
       }
@@ -266,7 +278,7 @@ export function reconcileWorkspace(
       }
       if (now - mtimeMs < tmpMaxAgeMs) continue;
 
-      const moved = quarantineFile(workspacePath, relPath);
+      const moved = quarantineFile(workspacePath, relPath, dryRun);
       if (!moved.ok) {
         return err(moved.error);
       }
@@ -279,7 +291,7 @@ export function reconcileWorkspace(
   }
 
   // 4. Receipt the reconciliation itself.
-  if (quarantined.length > 0 || tmpSwept.length > 0) {
+  if (!dryRun && (quarantined.length > 0 || tmpSwept.length > 0)) {
     const traceResult = writeTrace(
       db,
       workspacePath,

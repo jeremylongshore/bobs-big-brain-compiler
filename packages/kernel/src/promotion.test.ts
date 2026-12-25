@@ -437,6 +437,24 @@ describe('promoteArtifact — copy not move', () => {
 // ---------------------------------------------------------------------------
 
 describe('promoteArtifact — frontmatter mutation', () => {
+  it.each([
+    ['topic', 'topic'],
+    ['concept', 'concept'],
+    ['entity', 'entity'],
+    ['reference', 'source-summary'],
+  ] as const)('stamps the page type for a %s promotion', (targetType, pageType) => {
+    writeFile(artifactPath(), '---\ntitle: Typed\ntype: report\n---\n\nBody.\n');
+    const result = promoteArtifact(db, workspacePath, {
+      sourcePath: 'outputs/reports/my-artifact.md',
+      targetType,
+      confirm: true,
+    });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    const promoted = readFileSync(resolve(workspacePath, result.value.targetPath), 'utf-8');
+    expect(promoted.match(/^type: .*$/gm)).toEqual([`type: ${pageType}`]);
+  });
+
   it('injects promoted_from, promoted_at, and promoted_by into the target file', () => {
     createArtifact();
 
