@@ -192,7 +192,8 @@ describe('trusted-host source capture', () => {
     ).toBe(false);
     expect(db.serialize().equals(before)).toBe(true);
     expect(readSourceCaptureBindings(db, source.id, source.hash, catalogPath)).toEqual(full);
-  });
+    // 256 real captures take about 6 s on an idle box, too close to the 10 s default.
+  }, 60_000);
 
   it('refuses forged tickets and changed captured bytes with transaction rollback', () => {
     const captured = capture(file());
