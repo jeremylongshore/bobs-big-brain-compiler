@@ -23,7 +23,7 @@ import { join, relative, resolve } from 'node:path';
 import type { Database } from 'better-sqlite3';
 import matter from 'gray-matter';
 
-import { err, ok, type Result } from '@ico/types';
+import { type CompiledPageType, err, ok, type Result } from '@ico/types';
 
 import { appendAuditLog } from './audit-log.js';
 import { crashPoint } from './crash-hook.js';
@@ -115,6 +115,18 @@ const TYPE_DIRECTORY_MAP: Record<PromotionType, string> = {
   reference: 'wiki/sources',
 };
 
+/**
+ * The compiled-page `type` a promoted page carries. Spool emission maps pages
+ * to memory categories by this field, so a page without it never leaves the
+ * workspace. `reference` pages live beside source summaries.
+ */
+const PAGE_TYPE_MAP: Record<PromotionType, CompiledPageType> = {
+  topic: 'topic',
+  concept: 'concept',
+  entity: 'entity',
+  reference: 'source-summary',
+};
+
 // ---------------------------------------------------------------------------
 // Internal helpers
 // ---------------------------------------------------------------------------
@@ -154,6 +166,7 @@ function slugifyTitle(title: string): string {
  * provenance fields.
  *
  * Adds three fields to the frontmatter:
+ * - `type`: compiled-page type for the target type (replaces the source's own)
  * - `promoted_from`: workspace-relative source path
  * - `promoted_at`: ISO 8601 UTC timestamp
  * - `promoted_by`: always `'user'`
@@ -384,6 +397,9 @@ export function promoteArtifact(
   // to the tmp path, NOT the visible target.
   const tmpTarget = `${absoluteTarget}.tmp`;
   try {
+    // The operator's target type decides the page type, whatever the source
+    // artifact called itself (a rendered report says `type: report`).
+    parsedFrontmatter.data['type'] = PAGE_TYPE_MAP[input.targetType];
     parsedFrontmatter.data['promoted_from'] = relativeSource;
     parsedFrontmatter.data['promoted_at'] = promotedAt;
     parsedFrontmatter.data['promoted_by'] = 'user';

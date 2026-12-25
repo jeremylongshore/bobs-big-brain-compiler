@@ -488,7 +488,7 @@ describe('runSpoolEmit — ICO→INTKB spool handoff default path', () => {
 // ---------------------------------------------------------------------------
 
 describe('runSpoolEmit — dry-run branching', () => {
-  it('dry-run reads the database watermark but never emits or reconciles', () => {
+  it('dry-run reads the database watermark but never emits, and reconciles only as a preview', () => {
     vi.mocked(dryRunSpool).mockReturnValue({
       ok: true,
       value: makeDryRunSummary(),
@@ -497,7 +497,43 @@ describe('runSpoolEmit — dry-run branching', () => {
     expect(initDatabase).toHaveBeenCalledTimes(1);
     expect(closeDatabase).toHaveBeenCalledTimes(1);
     expect(emitSpool).not.toHaveBeenCalled();
+    expect(vi.mocked(reconcileWorkspace).mock.calls.map((c) => c[2])).toEqual([{ dryRun: true }]);
     expect(dryRunSpool).toHaveBeenCalledTimes(1);
+  });
+
+  it('dry-run leaves out and lists pages the live run would quarantine', () => {
+    vi.mocked(reconcileWorkspace).mockReturnValueOnce({
+      ok: true,
+      value: {
+        scanned: 1,
+        quarantined: [
+          { path: 'wiki/topics/x.md', quarantinedTo: 'quarantine/wiki/topics/x.md', reason: 'r' },
+        ],
+        tmpSwept: [],
+      },
+    });
+    vi.mocked(dryRunSpool).mockReturnValue({
+      ok: true,
+      value: { scope: 'wiki', tenantId: 't', outDir: '', wouldEmit: [], skipped: [] },
+    });
+    expectExit(0, () => runSpoolEmit({ scope: 'wiki', dryRun: true, tenant: 't' }, fakeCommand()));
+    expect(vi.mocked(dryRunSpool).mock.calls[0]?.[1].excludePaths).toEqual(
+      new Set(['wiki/topics/x.md']),
+    );
+    const out = stdoutSpy.mock.calls.map((c) => String(c[0])).join('');
+    expect(out).toContain('would first quarantine 1 page(s)');
+    expect(out).toContain('wiki/topics/x.md');
+  });
+
+  it('dry-run with --no-reconcile previews the unreconciled corpus', () => {
+    vi.mocked(dryRunSpool).mockReturnValue({
+      ok: true,
+      value: { scope: 'wiki', tenantId: 't', outDir: '', wouldEmit: [], skipped: [] },
+    });
+    expectExit(0, () =>
+      runSpoolEmit({ scope: 'wiki', dryRun: true, tenant: 't', reconcile: false }, fakeCommand()),
+    );
+    expect(reconcileWorkspace).not.toHaveBeenCalled();
   });
 
   it('dry-run prints summary including would-emit and skipped counts', () => {

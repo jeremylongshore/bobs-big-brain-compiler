@@ -323,7 +323,7 @@ export function runSpoolEmit(options: SpoolEmitOptions, command: Command): void 
   const outDirAbs = pathCheck.resolved;
 
   // --- Dry-run path: opens the DB read/write handle only to read the
-  // watermark; it never emits files or traces. ---
+  // watermark and receipts; it never moves or emits files, or writes traces. ---
   if (options.dryRun === true) {
     const dbResult = initDatabase(ws.value.dbPath);
     if (!dbResult.ok) {
@@ -332,13 +332,25 @@ export function runSpoolEmit(options: SpoolEmitOptions, command: Command): void 
     }
     const db = dbResult.value;
     let dry: ReturnType<typeof dryRunSpool>;
+    let wouldQuarantine: string[] = [];
     try {
+      // The live run quarantines unreceipted pages first, so the preview has to
+      // leave them out or it promises candidates that never get emitted.
+      if (options.reconcile !== false) {
+        const preview = reconcileWorkspace(db, workspacePath, { dryRun: true });
+        if (!preview.ok) {
+          process.stderr.write(formatError(`Dry-run failed: ${preview.error.message}\n`));
+          process.exit(1);
+        }
+        wouldQuarantine = preview.value.quarantined.map((q) => q.path);
+      }
       dry = dryRunSpool(
         workspacePath,
         {
           scope,
           tenantId: tenant.tenantId,
           outDir: outDirAbs,
+          excludePaths: new Set(wouldQuarantine),
           bulkImport: options.bulk ?? false,
           full: options.full ?? false,
           ...(options.maxCandidates === undefined ? {} : { maxCandidates: options.maxCandidates }),
@@ -388,6 +400,15 @@ export function runSpoolEmit(options: SpoolEmitOptions, command: Command): void 
       for (const s of skipped) {
         process.stdout.write(`  ${dim(s.path)}  ${s.code}: ${s.detail}\n`);
       }
+    }
+    if (wouldQuarantine.length > 0) {
+      process.stdout.write(`\n`);
+      process.stdout.write(
+        formatWarning(
+          `A live run would first quarantine ${wouldQuarantine.length} page(s) that have no receipt:\n`,
+        ),
+      );
+      for (const path of wouldQuarantine) process.stdout.write(`  ${dim(path)}\n`);
     }
     process.exit(0);
   }

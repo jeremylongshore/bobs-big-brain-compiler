@@ -238,7 +238,7 @@ export function runAuditVerify(options: AuditVerifyOptions, command: Command): v
       );
       process.stdout.write(
         formatInfo(
-          `Spool manifests: ${surfaces.spoolManifestsChecked} checked over ${surfaces.spoolFilesChecked} spool file(s)\n`,
+          `Spool manifests: ${surfaces.spoolManifestsChecked} checked over ${surfaces.spoolFilesChecked} spool file(s)${surfaces.spoolBatchesMovedOn > 0 ? `; ${surfaces.spoolBatchesMovedOn} emitted batch(es) no longer in the output directory (ingested or moved)` : ''}\n`,
         ),
       );
       if (surfaces.unreceiptedProvenance > 0 || surfaces.unindexedEvents > 0) {

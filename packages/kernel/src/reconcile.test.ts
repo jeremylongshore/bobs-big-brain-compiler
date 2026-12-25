@@ -221,6 +221,24 @@ describe('reconcileWorkspace — round-trip with the REAL receipt writers', () =
   });
 });
 
+describe('reconcileWorkspace — dry run', () => {
+  it('reports what it would quarantine and changes nothing', () => {
+    const page = join(workspacePath, 'wiki', 'concepts', 'orphan.md');
+    writeFileSync(page, '---\ntitle: Orphan\n---\nBody\n');
+    const dry = reconcileWorkspace(db, workspacePath, { dryRun: true });
+    expect(dry.ok).toBe(true);
+    if (!dry.ok) return;
+    expect(existsSync(page)).toBe(true);
+    expect(existsSync(join(workspacePath, 'quarantine'))).toBe(false);
+    const traces = readTraces(db, { eventType: 'audit.reconcile' });
+    expect(traces.ok && traces.value).toEqual([]);
+
+    const live = reconcileWorkspace(db, workspacePath);
+    expect(live.ok && live.value).toEqual(dry.value);
+    expect(existsSync(page)).toBe(false);
+  });
+});
+
 describe('GATED_WIKI_DIRS — three-place lockstep', () => {
   it('covers every compiled-page dir that spool.ts discovers (literal pin — see comment)', () => {
     // ⚠️ LOCKSTEP PIN: `WIKI_DIRS` in packages/kernel/src/spool.ts is

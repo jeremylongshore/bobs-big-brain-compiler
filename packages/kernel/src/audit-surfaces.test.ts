@@ -14,6 +14,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { verifyAuditSurfaces } from './audit-surfaces.js';
 import { recordProvenance } from './provenance.js';
+import { emitSpool } from './spool.js';
 import type { Database } from './state.js';
 import { closeDatabase, initDatabase } from './state.js';
 import { writeTrace } from './traces.js';
@@ -329,6 +330,105 @@ describe('verifyAuditSurfaces — spool manifests', () => {
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     expect(r.value.breaks.some((b) => b.code === 'SPOOL_MANIFEST_MISSING')).toBe(true);
+  });
+});
+
+describe('verifyAuditSurfaces — batches emitted outside the workspace', () => {
+  let outDir: string;
+
+  function emit(): string {
+    const page =
+      '---\ntype: concept\ntitle: A\nmodel: m\ncompiled_at: 2026-05-23T00:00:00.000Z\n---\n\nBody.\n';
+    writeFileSync(join(workspacePath, 'wiki', 'concepts', 'a.md'), page);
+    const r = emitSpool(db, workspacePath, { scope: 'wiki', tenantId: 't', outDir });
+    if (!r.ok) throw r.error;
+    return r.value.spoolFile;
+  }
+  function verify() {
+    const r = verifyAuditSurfaces(db, workspacePath);
+    if (!r.ok) throw r.error;
+    return r.value;
+  }
+
+  beforeEach(() => {
+    outDir = join(tmpRoot, 'brain', 'spool');
+    mkdirSync(outDir, { recursive: true });
+  });
+
+  it('checks this workspace’s batch and ignores another workspace’s', () => {
+    emit();
+    writeFileSync(join(outDir, 'spool-foreign.jsonl'), 'not ours\n');
+    const v = verify();
+    expect(v.breaks).toEqual([]);
+    expect([v.spoolFilesChecked, v.spoolManifestsChecked, v.spoolBatchesMovedOn]).toEqual([
+      1, 1, 0,
+    ]);
+  });
+
+  it('detects an edited batch', () => {
+    writeFileSync(emit(), '{"edited":1}\n');
+    expect(verify().breaks.map((b) => b.code)).toEqual(['SPOOL_HASH_MISMATCH']);
+  });
+
+  it('detects a batch whose manifest was rewritten to match the edit', () => {
+    const file = emit();
+    const body = '{"edited":1}\n';
+    writeFileSync(file, body);
+    const sha = createHash('sha256').update(body, 'utf-8').digest('hex');
+    writeFileSync(
+      `${file}.manifest.json`,
+      JSON.stringify({ spoolFileSha256: sha, emittedCount: 1 }),
+    );
+    expect(verify().breaks.map((b) => b.code)).toEqual(['SPOOL_TRACE_MISMATCH']);
+  });
+
+  it('detects a batch that lost its manifest', () => {
+    unlinkSync(`${emit()}.manifest.json`);
+    expect(verify().breaks.map((b) => b.code)).toEqual(['SPOOL_MANIFEST_MISSING']);
+  });
+
+  it('does not report a repeat emission within the same second as tampering', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-07-01T12:00:00.100Z'));
+    const first = emit();
+    vi.setSystemTime(new Date('2026-07-01T12:00:00.200Z'));
+    writeFileSync(
+      join(workspacePath, 'wiki', 'concepts', 'b.md'),
+      '---\ntype: concept\ntitle: B\n---\n\nNew page.\n',
+    );
+    expect(emit()).toBe(first);
+    vi.useRealTimers();
+    const v = verify();
+    expect(v.breaks).toEqual([]);
+    expect(v.spoolFilesChecked).toBe(1);
+  });
+
+  it('follows only an absolute directory and a bare .jsonl name from the trace', () => {
+    for (const [i, [dir, file]] of [
+      ['relative/dir', 'x.jsonl'],
+      [outDir, '../x.jsonl'],
+      [outDir, '..'],
+    ].entries()) {
+      const batchId = `b${i}`;
+      writeTrace(db, workspacePath, 'spool.emit.start', { batchId, outDir: dir });
+      writeTrace(db, workspacePath, 'spool.emit.complete', {
+        batchId,
+        spoolFile: file,
+        spoolFileSha256: 'd',
+      });
+    }
+    const v = verify();
+    expect(v.breaks).toEqual([]);
+    expect([v.spoolFilesChecked, v.spoolBatchesMovedOn]).toEqual([0, 0]);
+  });
+
+  it('counts an ingested batch as moved on, not as a break', () => {
+    const file = emit();
+    unlinkSync(file);
+    unlinkSync(`${file}.manifest.json`);
+    const v = verify();
+    expect(v.breaks).toEqual([]);
+    expect([v.spoolFilesChecked, v.spoolBatchesMovedOn]).toEqual([0, 1]);
   });
 });
 

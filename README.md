@@ -83,7 +83,7 @@ ico init my-research
 ico mount add papers ~/Documents/papers --workspace my-research
 
 # 3. Ingest (parses PDFs/MD/web clips into ./raw/)
-ico ingest ~/Documents/papers --workspace my-research
+ico ingest ~/Documents/papers --yes --workspace my-research
 
 # 4. Compile — the configured provider calls happen here
 ico compile all --workspace my-research

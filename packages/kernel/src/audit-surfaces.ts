@@ -18,6 +18,11 @@
  *     in the chained `spool.emit.complete` trace. Both are re-checked. A spool
  *     file that was consumed (moved away by the INTKB ingester) is NOT a
  *     break; a manifest whose spool file vanished while the manifest stayed is.
+ *     Emissions written outside the workspace (the default is the brain's own
+ *     `~/.teamkb/spool`) are found through the output directory recorded in the
+ *     chained `spool.emit.start` trace. That directory belongs to the ingester
+ *     and may hold other workspaces' batches, so only this workspace's batches
+ *     are checked, and one that is no longer there is counted, not a break.
  *  4. **`audit/log.md`** is DECLARED convenience-only: it is best-effort,
  *     editable markdown, deliberately outside the tamper-evident surface (its
  *     content is re-derivable from the chained traces). Verify reports its
@@ -33,8 +38,8 @@
  * @module audit-surfaces
  */
 
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { basename, join } from 'node:path';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { basename, isAbsolute, join, resolve } from 'node:path';
 
 import type { Database } from 'better-sqlite3';
 
@@ -89,9 +94,11 @@ export interface AuditSurfacesResult {
    * this shape). Reported, never rewritten.
    */
   unreceiptedProvenance: number;
-  /** Spool files / manifests checked in the workspace-local spool dir. */
+  /** Spool files / manifests checked, in the workspace and in other output dirs. */
   spoolFilesChecked: number;
   spoolManifestsChecked: number;
+  /** Batches emitted outside the workspace and no longer there (ingested or moved). */
+  spoolBatchesMovedOn: number;
   /** log.md status — explicitly OUTSIDE the tamper-evident surface. */
   logMd: { present: boolean; lines: number; convenienceOnly: true };
   /** Verified failures — empty means every covered surface is consistent. */
@@ -123,6 +130,10 @@ interface TraceScan {
   provenanceEventCount: number;
   /** spool.emit.complete digests keyed by spool filename. */
   spoolDigests: Map<string, string>;
+  /** Output directory per emission batch, from spool.emit.start. */
+  spoolOutDirs: Map<string, string>;
+  /** Completed emissions, oldest first. */
+  spoolEmissions: Array<{ batchId: string; file: string; digest: string }>;
   /** Non-empty line counts per on-disk day file basename. */
   linesPerFile: Map<string, number>;
 }
@@ -133,10 +144,15 @@ function scanTraceFiles(tracesDir: string): TraceScan {
     provenanceEvents: new Map(),
     provenanceEventCount: 0,
     spoolDigests: new Map(),
+    spoolOutDirs: new Map(),
+    spoolEmissions: [],
     linesPerFile: new Map(),
   };
   if (!existsSync(tracesDir)) return scan;
-  const files = readdirSync(tracesDir).filter((f) => f.endsWith('.jsonl'));
+  // Day files sort by date, so later emissions are read later.
+  const files = readdirSync(tracesDir)
+    .filter((f) => f.endsWith('.jsonl'))
+    .sort();
   for (const filename of files) {
     const lines = readNonEmptyLines(join(tracesDir, filename)) ?? [];
     scan.linesPerFile.set(filename, lines.length);
@@ -144,7 +160,8 @@ function scanTraceFiles(tracesDir: string): TraceScan {
       // Cheap prefilter before the JSON.parse — most events are neither.
       const isProvenance = line.includes('"provenance.record"');
       const isSpoolComplete = line.includes('"spool.emit.complete"');
-      if (!isProvenance && !isSpoolComplete) continue;
+      const isSpoolStart = line.includes('"spool.emit.start"');
+      if (!isProvenance && !isSpoolComplete && !isSpoolStart) continue;
       try {
         const envelope = JSON.parse(line) as {
           event_type?: string;
@@ -165,6 +182,14 @@ function scanTraceFiles(tracesDir: string): TraceScan {
           const digest = payload['spoolFileSha256'];
           if (typeof file === 'string' && typeof digest === 'string') {
             scan.spoolDigests.set(file, digest);
+            const batchId = payload['batchId'];
+            if (typeof batchId === 'string') scan.spoolEmissions.push({ batchId, file, digest });
+          }
+        } else if (envelope.event_type === 'spool.emit.start') {
+          const batchId = payload['batchId'];
+          const outDir = payload['outDir'];
+          if (typeof batchId === 'string' && typeof outDir === 'string') {
+            scan.spoolOutDirs.set(batchId, outDir);
           }
         }
       } catch {
@@ -173,6 +198,121 @@ function scanTraceFiles(tracesDir: string): TraceScan {
     }
   }
   return scan;
+}
+
+interface ExternalEmission {
+  dir: string;
+  file: string;
+  digest: string;
+}
+
+/**
+ * This workspace's emissions into directories other than its own `spool/`.
+ * Filenames have one-second resolution, so a repeat within the second replaces
+ * the earlier batch: the last emission per path wins, as in the local check.
+ * The paths come from trace payloads, so only an absolute directory and a bare
+ * `.jsonl` name are followed.
+ */
+function externalEmissions(scan: TraceScan, localSpoolDir: string): ExternalEmission[] {
+  const byPath = new Map<string, ExternalEmission>();
+  for (const { batchId, file, digest } of scan.spoolEmissions) {
+    const dir = scan.spoolOutDirs.get(batchId);
+    if (dir === undefined || !isAbsolute(dir) || resolve(dir) === resolve(localSpoolDir)) continue;
+    if (basename(file) !== file || !file.endsWith('.jsonl')) continue;
+    // A moved workspace still holds its own batches under the new path.
+    if (existsSync(join(localSpoolDir, file))) continue;
+    byPath.set(join(dir, file), { dir, file, digest });
+  }
+  return [...byPath.values()];
+}
+
+/**
+ * False when the path is absent or not a regular file (a pipe would block the
+ * read). Throws on anything else, such as a permission error, so an unreadable
+ * directory is not mistaken for an ingested batch.
+ */
+function isRegularFile(path: string): boolean {
+  return statSync(path, { throwIfNoEntry: false })?.isFile() === true;
+}
+
+interface SpoolManifestFields {
+  spoolFileSha256?: string;
+  emittedCount?: number;
+}
+
+function readManifest(path: string): SpoolManifestFields | null {
+  try {
+    return JSON.parse(readFileSync(path, 'utf-8')) as SpoolManifestFields;
+  } catch {
+    return null;
+  }
+}
+
+function missingManifest(file: string): AuditSurfaceBreak {
+  return {
+    surface: 'spool',
+    code: 'SPOOL_MANIFEST_MISSING',
+    file,
+    detail: 'spool file has no .manifest.json sidecar',
+  };
+}
+
+function malformedManifest(file: string): AuditSurfaceBreak {
+  return {
+    surface: 'spool',
+    code: 'SPOOL_MANIFEST_MALFORMED',
+    file,
+    detail: 'manifest is not valid JSON',
+  };
+}
+
+/**
+ * Check one spool file against its manifest and the digest frozen in the
+ * chained trace. Throws when the spool file cannot be read, so the caller
+ * reports an error rather than a clean result.
+ */
+function checkSpoolBatch(
+  dir: string,
+  spoolName: string,
+  tracedDigest: string | undefined,
+): AuditSurfaceBreak[] {
+  const manifestName = `${spoolName}.manifest.json`;
+  const manifest = readManifest(join(dir, manifestName));
+  if (manifest === null) return [malformedManifest(manifestName)];
+
+  const breaks: AuditSurfaceBreak[] = [];
+  const content = readFileSync(join(dir, spoolName), 'utf-8');
+  const digest = sha256Hex(content);
+  if (typeof manifest.spoolFileSha256 === 'string' && digest !== manifest.spoolFileSha256) {
+    breaks.push({
+      surface: 'spool',
+      code: 'SPOOL_HASH_MISMATCH',
+      file: spoolName,
+      detail: `spool bytes hash ${digest} != manifest ${manifest.spoolFileSha256}`,
+    });
+  }
+  const lineCount = content.split('\n').filter((l) => l.trim() !== '').length;
+  if (typeof manifest.emittedCount === 'number' && lineCount !== manifest.emittedCount) {
+    breaks.push({
+      surface: 'spool',
+      code: 'SPOOL_COUNT_MISMATCH',
+      file: spoolName,
+      detail: `spool has ${lineCount} candidate line(s) but the manifest recorded ${manifest.emittedCount}`,
+    });
+  }
+  if (
+    tracedDigest !== undefined &&
+    typeof manifest.spoolFileSha256 === 'string' &&
+    tracedDigest !== manifest.spoolFileSha256
+  ) {
+    breaks.push({
+      surface: 'spool',
+      code: 'SPOOL_TRACE_MISMATCH',
+      file: spoolName,
+      detail: `manifest digest ${manifest.spoolFileSha256} != chained spool.emit.complete digest ${tracedDigest}`,
+    });
+  }
+  return breaks;
 }
 
 // ---------------------------------------------------------------------------
@@ -325,81 +465,48 @@ export function verifyAuditSurfaces(
         spoolFilesChecked++;
         const manifestName = `${filename}.manifest.json`;
         if (!entries.includes(manifestName)) {
-          breaks.push({
-            surface: 'spool',
-            code: 'SPOOL_MANIFEST_MISSING',
-            file: filename,
-            detail: 'spool file has no .manifest.json sidecar',
-          });
-          continue;
+          breaks.push(missingManifest(filename));
         }
       }
 
       for (const manifestName of manifests) {
         spoolManifestsChecked++;
         const spoolName = manifestName.replace(/\.manifest\.json$/, '');
-        let manifest: { spoolFileSha256?: string; emittedCount?: number };
-        try {
-          manifest = JSON.parse(
-            readFileSync(join(spoolDir, manifestName), 'utf-8'),
-          ) as typeof manifest;
-        } catch {
-          breaks.push({
-            surface: 'spool',
-            code: 'SPOOL_MANIFEST_MALFORMED',
-            file: manifestName,
-            detail: 'manifest is not valid JSON',
-          });
-          continue;
-        }
         if (!entries.includes(spoolName)) {
-          breaks.push({
-            surface: 'spool',
-            code: 'SPOOL_FILE_MISSING',
-            file: spoolName,
-            detail:
-              'manifest present but its spool file is gone — deletion evidence (a consumed spool moves file AND manifest together)',
-          });
+          // An unparseable manifest is the more specific finding of the two.
+          breaks.push(
+            readManifest(join(spoolDir, manifestName)) === null
+              ? malformedManifest(manifestName)
+              : {
+                  surface: 'spool',
+                  code: 'SPOOL_FILE_MISSING',
+                  file: spoolName,
+                  detail:
+                    'manifest present but its spool file is gone — deletion evidence (a consumed spool moves file AND manifest together)',
+                },
+          );
           continue;
         }
-        let content: string;
-        try {
-          content = readFileSync(join(spoolDir, spoolName), 'utf-8');
-        } catch (e) {
-          return err(e instanceof Error ? e : new Error(String(e)));
-        }
-        const digest = sha256Hex(content);
-        if (typeof manifest.spoolFileSha256 === 'string' && digest !== manifest.spoolFileSha256) {
-          breaks.push({
-            surface: 'spool',
-            code: 'SPOOL_HASH_MISMATCH',
-            file: spoolName,
-            detail: `spool bytes hash ${digest} != manifest ${manifest.spoolFileSha256}`,
-          });
-        }
-        const lineCount = content.split('\n').filter((l) => l.trim() !== '').length;
-        if (typeof manifest.emittedCount === 'number' && lineCount !== manifest.emittedCount) {
-          breaks.push({
-            surface: 'spool',
-            code: 'SPOOL_COUNT_MISMATCH',
-            file: spoolName,
-            detail: `spool has ${lineCount} candidate line(s) but the manifest recorded ${manifest.emittedCount}`,
-          });
-        }
-        const tracedDigest = scan.spoolDigests.get(spoolName);
-        if (
-          tracedDigest !== undefined &&
-          typeof manifest.spoolFileSha256 === 'string' &&
-          tracedDigest !== manifest.spoolFileSha256
-        ) {
-          breaks.push({
-            surface: 'spool',
-            code: 'SPOOL_TRACE_MISMATCH',
-            file: spoolName,
-            detail: `manifest digest ${manifest.spoolFileSha256} != chained spool.emit.complete digest ${tracedDigest}`,
-          });
-        }
+        breaks.push(...checkSpoolBatch(spoolDir, spoolName, scan.spoolDigests.get(spoolName)));
       }
+    }
+
+    // Batches this workspace emitted somewhere else, normally the brain's spool.
+    let spoolBatchesMovedOn = 0;
+    for (const { dir, file, digest } of externalEmissions(scan, spoolDir)) {
+      if (!isRegularFile(join(dir, file))) {
+        // Not a break even if a manifest stayed behind: the ingester moves the
+        // manifest separately and tolerates that move failing.
+        spoolBatchesMovedOn++;
+        continue;
+      }
+      spoolFilesChecked++;
+      if (!isRegularFile(join(dir, `${file}.manifest.json`))) {
+        breaks.push(missingManifest(file));
+        continue;
+      }
+      spoolManifestsChecked++;
+      breaks.push(...checkSpoolBatch(dir, file, digest));
     }
 
     // -----------------------------------------------------------------
@@ -419,6 +526,7 @@ export function verifyAuditSurfaces(
       unreceiptedProvenance,
       spoolFilesChecked,
       spoolManifestsChecked,
+      spoolBatchesMovedOn,
       logMd: { present: existsSync(logPath), lines: logLines, convenienceOnly: true },
       breaks,
     });
