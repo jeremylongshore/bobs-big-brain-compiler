@@ -11,7 +11,7 @@ import { createHash } from 'node:crypto';
 import * as realFs from 'node:fs';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { basename, join, resolve } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -172,7 +172,7 @@ describe('spool write ordering: a failure at any step never leaves a manifest-le
   });
 
   it('a hard kill leaving tmp files and an orphan manifest does not block or corrupt a retry', () => {
-    // This fixture exercises same-second filename reuse, independent of machine load.
+    // Same second as the crashed run, independent of machine load.
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date('2026-11-22T00:00:00.000Z'));
     const first = emit();
@@ -180,7 +180,7 @@ describe('spool write ordering: a failure at any step never leaves a manifest-le
     if (!first.ok) return;
     const spoolFile = first.value.spoolFile;
     // Simulate SIGKILL after the manifest rename: body never published,
-    // stale tmps and an orphan manifest left behind (same-second name reuse).
+    // stale tmps and an orphan manifest left behind.
     rmSync(spoolFile);
     writeFileSync(`${spoolFile}.tmp`, 'partial');
     writeFileSync(`${spoolFile}.manifest.json.tmp`, '{');
@@ -191,10 +191,11 @@ describe('spool write ordering: a failure at any step never leaves a manifest-le
 
     const retry = emit();
     expect(retry.ok).toBe(true);
+    if (!retry.ok) return;
+    // The retry gets a name of its own, so the leftovers stay inert evidence.
+    expect(retry.value.spoolFile).not.toBe(spoolFile);
     const files = listing();
-    expect(files.filter((f) => f.endsWith('.tmp'))).toEqual([]);
-    for (const j of files.filter((f) => f.endsWith('.jsonl'))) {
-      expect(files).toContain(`${j}.manifest.json`);
-    }
+    expect(files.filter((f) => f.endsWith('.jsonl'))).toEqual([basename(retry.value.spoolFile)]);
+    expect(files).toContain(`${basename(retry.value.spoolFile)}.manifest.json`);
   });
 });

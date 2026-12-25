@@ -208,7 +208,7 @@ interface ExternalEmission {
 
 /**
  * This workspace's emissions into directories other than its own `spool/`.
- * Filenames have one-second resolution, so a repeat within the second replaces
+ * Older versions named files by the second, so a repeat within one replaced
  * the earlier batch: the last emission per path wins, as in the local check.
  * The paths come from trace payloads, so only an absolute directory and a bare
  * `.jsonl` name are followed.
