@@ -27,7 +27,10 @@
 # EXIT CODES
 #   0  floor held (or a logged SKIP when there is no brain workspace)
 #   1  regression: mean groundedness fell below the committed floor
-#   2  infrastructure failure (build broke, eval crashed, no score in output)
+#   2  infrastructure failure (build broke, eval crashed, no score in output), or
+#      NOT MEASURED: the judge scored under 80% of the sample, even after retries.
+#      The mean covers scored pages only, so a rate-limited judge would otherwise
+#      read as a regression to 0, or pass on a handful of pages.
 #
 # The ~/bin caller (bbb-compile-faithfulness.sh in ~/bin, installed alongside
 # the bbb-compile-faithfulness.timer systemd user unit) arms notify-lib's
@@ -43,6 +46,8 @@
 #                               (default ~/.config/intentsolutions/api-providers.sops.json,
 #                               the same file the nightly compile reads)
 #   BBB_FAITHFULNESS_SOPS_FILE  legacy estate dotenv (default intent-eval-lab/.env.sops)
+#   BBB_FAITHFULNESS_ATTEMPTS   runs before giving up on coverage (default 3)
+#   BBB_FAITHFULNESS_RETRY_WAIT seconds between those runs (default 1200)
 set -uo pipefail
 umask 077
 
@@ -70,6 +75,8 @@ STATE_DIR="$HOME/.local/state/bbb-compile-faithfulness"
 HISTORY="$STATE_DIR/history.log"
 REPORT="$STATE_DIR/last-report.json"
 EVAL_TIMEOUT="${BBB_FAITHFULNESS_TIMEOUT:-900}"
+ATTEMPTS="${BBB_FAITHFULNESS_ATTEMPTS:-3}"
+RETRY_WAIT="${BBB_FAITHFULNESS_RETRY_WAIT:-1200}"
 mkdir -p "$STATE_DIR"
 
 ts() { date -u +%FT%TZ; }
@@ -120,11 +127,39 @@ fi
 # The key is exported ONLY into this invocation's environment.
 OUT="$STATE_DIR/last-run.json"
 set +e
-env "$KEY_ENV_NAME=$JUDGE_KEY" ICO_PROVIDER="$PROVIDER" \
-  /usr/bin/timeout "$EVAL_TIMEOUT" \
-  node packages/cli/dist/index.js --workspace "$WORKSPACE" --json eval run --spec "$SPEC" \
-  > "$OUT" 2> "$STATE_DIR/last-run.stderr"
-EVAL_RC=$?
+# Prints "<scored> <sampled> <first judge note>"; nothing when there is no result.
+coverage() {
+  node -e '
+    const fs = require("fs");
+    try {
+      const j = JSON.parse(fs.readFileSync(process.argv[1], "utf-8"));
+      const r = (j.batch?.results ?? []).find((x) => x.spec?.type === "faithfulness");
+      if (!r || !Array.isArray(r.pages)) process.exit(3);
+      const missed = r.pages.filter((p) => !p.scored);
+      const note = String(missed[0]?.note ?? "").replace(/\s+/g, " ").slice(0, 160);
+      process.stdout.write(`${r.pages.length - missed.length} ${r.pages.length} ${note}`);
+    } catch { process.exit(3); }
+  ' "$OUT" 2>/dev/null
+}
+attempt=1
+while :; do
+  env "$KEY_ENV_NAME=$JUDGE_KEY" ICO_PROVIDER="$PROVIDER" \
+    /usr/bin/timeout "$EVAL_TIMEOUT" \
+    node packages/cli/dist/index.js --workspace "$WORKSPACE" --json eval run --spec "$SPEC" \
+    > "$OUT" 2> "$STATE_DIR/last-run.stderr"
+  EVAL_RC=$?
+  # No readable result is an eval failure, reported below; waiting will not fix it.
+  read -r SCORED SAMPLED JUDGE_NOTE <<< "$(coverage)"
+  [ -n "${SAMPLED:-}" ] || break
+  [ "$SAMPLED" -gt 0 ] && [ $((SCORED * 100)) -ge $((SAMPLED * 80)) ] && break
+  if [ "$SAMPLED" -eq 0 ] || [ "$attempt" -ge "$ATTEMPTS" ]; then
+    note "NOT MEASURED: the judge scored $SCORED of $SAMPLED pages after $attempt attempt(s); quality is unknown, not worse · ${JUDGE_NOTE:-no pages sampled}"
+    exit 2
+  fi
+  note "RETRY: the judge scored $SCORED of $SAMPLED pages; waiting ${RETRY_WAIT}s · $JUDGE_NOTE"
+  sleep "$RETRY_WAIT"
+  attempt=$((attempt + 1))
+done
 
 # Extract the faithfulness result regardless of the eval's own pass/fail exit
 # (exit 1 legitimately means "score below the spec threshold" — that is a
